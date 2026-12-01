@@ -30,10 +30,11 @@ func StartApp() {
 
 	serviceLayer := service.New(
 		&service.Storage{
-			TutorReviewStorage:  storageLayer.TutorReviewStorage,
-			TutorOfferStorage:   storageLayer.TutorOfferStorage,
-			TutorStudentStorage: storageLayer.TutorStudentStorage,
-			TutorSubjectStorage: storageLayer.TutorSubjectStorage,
+			TutorReviewStorage:     storageLayer.TutorReviewStorage,
+			TutorOfferStorage:      storageLayer.TutorOfferStorage,
+			TutorStudentStorage:    storageLayer.TutorStudentStorage,
+			TutorSubjectStorage:    storageLayer.TutorSubjectStorage,
+			TutorBoardLimitStorage: storageLayer.TutorBoardLimitStorage,
 		},
 	)
 
@@ -45,6 +46,7 @@ func StartApp() {
 		serviceLayer.TutorOfferService,
 		serviceLayer.TutorStudentService,
 		serviceLayer.TutorSubjectService,
+		serviceLayer.TutorBoardLimitService,
 	)
 
 	log.Info("grpc server started", zap.String("address", cfg.GRPCServerAddress))
