@@ -14,6 +14,10 @@ github.com/Kai120789/learning_platform_proto v0.8.9 h1:PyB/PQZbv067eFjAjR3vAZK93
 github.com/Kai120789/learning_platform_proto v0.8.9/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
 github.com/Kai120789/learning_platform_proto v0.8.10 h1:BNP6pKjgI6c3NXQCEjRv3Zqmz0AnTMeph2AeW/HjrVA=
 github.com/Kai120789/learning_platform_proto v0.8.10/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
+github.com/Kai120789/learning_platform_proto v0.9.2 h1:Cu5GmjCy77XRfqFqXXkJItZZffGCXAbuD9cq3+LSEPQ=
+github.com/Kai120789/learning_platform_proto v0.9.2/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
+github.com/Kai120789/learning_platform_proto v0.9.3 h1:fvARzQ4D9fNlkK4WD3F2gLTvPCzFvB4PUrTrRT+EBgk=
+github.com/Kai120789/learning_platform_proto v0.9.3/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.3 h1:B+8ClL/kCQkRiU82d9xajRPKYMrB7E0MbtzWVi1K4ns=
 github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.3/go.mod h1:NbCUVmiS4foBGBHOYlCT25+YmGpJ32dZPi75pGEUpj4=

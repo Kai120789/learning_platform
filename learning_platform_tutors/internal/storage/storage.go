@@ -7,18 +7,20 @@ import (
 )
 
 type Storage struct {
-	TutorReviewStorage  *TutorReviewStorage
-	TutorOfferStorage   *TutorOfferStorage
-	TutorStudentStorage *TutorStudentStorage
-	TutorSubjectStorage *TutorSubjectStorage
+	TutorReviewStorage     *TutorReviewStorage
+	TutorOfferStorage      *TutorOfferStorage
+	TutorStudentStorage    *TutorStudentStorage
+	TutorSubjectStorage    *TutorSubjectStorage
+	TutorBoardLimitStorage *TutorBoardLimitStorage
 }
 
 func New(conn *pgxpool.Pool) *Storage {
 	return &Storage{
-		TutorReviewStorage:  NewTutorReviewStorage(conn),
-		TutorOfferStorage:   NewTutorOfferStorage(conn),
-		TutorStudentStorage: NewTutorStudentStorage(conn),
-		TutorSubjectStorage: NewTutorSubjectStorage(conn),
+		TutorReviewStorage:     NewTutorReviewStorage(conn),
+		TutorOfferStorage:      NewTutorOfferStorage(conn),
+		TutorStudentStorage:    NewTutorStudentStorage(conn),
+		TutorSubjectStorage:    NewTutorSubjectStorage(conn),
+		TutorBoardLimitStorage: NewTutorBoardLimitStorage(conn),
 	}
 }
 

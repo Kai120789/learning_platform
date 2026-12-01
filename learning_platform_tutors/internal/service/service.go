@@ -1,18 +1,20 @@
 package service
 
 type Service struct {
-	TutorService        *TutorService
-	TutorReviewService  *TutorReviewService
-	TutorOfferService   *TutorOfferService
-	TutorStudentService *TutorStudentService
-	TutorSubjectService *TutorSubjectService
+	TutorService           *TutorService
+	TutorReviewService     *TutorReviewService
+	TutorOfferService      *TutorOfferService
+	TutorStudentService    *TutorStudentService
+	TutorSubjectService    *TutorSubjectService
+	TutorBoardLimitService *TutorBoardLimitService
 }
 
 type Storage struct {
-	TutorReviewStorage  TutorReviewStorage
-	TutorOfferStorage   TutorOfferStorage
-	TutorStudentStorage TutorStudentStorage
-	TutorSubjectStorage TutorSubjectStorage
+	TutorReviewStorage     TutorReviewStorage
+	TutorOfferStorage      TutorOfferStorage
+	TutorStudentStorage    TutorStudentStorage
+	TutorSubjectStorage    TutorSubjectStorage
+	TutorBoardLimitStorage TutorBoardLimitStorage
 }
 
 func New(storage *Storage) *Service {
@@ -28,9 +30,10 @@ func New(storage *Storage) *Service {
 			studentService,
 			subjectService,
 		),
-		TutorReviewService:  reviewService,
-		TutorOfferService:   offerService,
-		TutorStudentService: studentService,
-		TutorSubjectService: subjectService,
+		TutorReviewService:     reviewService,
+		TutorOfferService:      offerService,
+		TutorStudentService:    studentService,
+		TutorSubjectService:    subjectService,
+		TutorBoardLimitService: NewTutorBoardLimitService(storage.TutorBoardLimitStorage),
 	}
 }

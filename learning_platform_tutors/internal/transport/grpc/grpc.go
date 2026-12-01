@@ -25,12 +25,21 @@ func New(
 	offer TutorOfferService,
 	student TutorStudentService,
 	subject TutorSubjectService,
+	boardLimit TutorBoardLimitService,
 ) *GRPCServer {
 	gRPCServer := goGRPC.NewServer(goGRPC.ChainUnaryInterceptor(
 		recovery.UnaryServerInterceptor(),
 	))
 
-	tutorGRPC.RegisterTutorServer(gRPCServer, NewTutorGRPCServer(logger, base, review, offer, student, subject))
+	tutorGRPC.RegisterTutorServer(gRPCServer, NewTutorGRPCServer(
+		logger,
+		base,
+		review,
+		offer,
+		student,
+		subject,
+		boardLimit,
+	))
 
 	reflection.Register(gRPCServer)
 

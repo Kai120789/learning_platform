@@ -7,12 +7,13 @@ import (
 
 type TutorGRPCServer struct {
 	tutorGRPC.UnimplementedTutorServer
-	TutorBaseService    TutorBaseService
-	TutorReviewService  TutorReviewService
-	TutorOfferService   TutorOfferService
-	TutorStudentService TutorStudentService
-	TutorSubjectService TutorSubjectService
-	logger              *zap.Logger
+	TutorBaseService       TutorBaseService
+	TutorReviewService     TutorReviewService
+	TutorOfferService      TutorOfferService
+	TutorStudentService    TutorStudentService
+	TutorSubjectService    TutorSubjectService
+	TutorBoardLimitService TutorBoardLimitService
+	logger                 *zap.Logger
 }
 
 func NewTutorGRPCServer(
@@ -22,13 +23,15 @@ func NewTutorGRPCServer(
 	offer TutorOfferService,
 	student TutorStudentService,
 	subject TutorSubjectService,
+	boardLimit TutorBoardLimitService,
 ) tutorGRPC.TutorServer {
 	return &TutorGRPCServer{
-		logger:              logger,
-		TutorReviewService:  review,
-		TutorBaseService:    base,
-		TutorOfferService:   offer,
-		TutorStudentService: student,
-		TutorSubjectService: subject,
+		logger:                 logger,
+		TutorReviewService:     review,
+		TutorBaseService:       base,
+		TutorOfferService:      offer,
+		TutorStudentService:    student,
+		TutorSubjectService:    subject,
+		TutorBoardLimitService: boardLimit,
 	}
 }

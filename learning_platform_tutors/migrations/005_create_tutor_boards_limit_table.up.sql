@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS tutor_board_limit (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tutor_id BIGINT UNIQUE NOT NULL,
+    board_limit BIGINT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now() NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT now() NOT NULL
+);
