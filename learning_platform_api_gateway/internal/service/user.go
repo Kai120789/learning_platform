@@ -3,11 +3,13 @@ package service
 import (
 	"learning-platform/api-gateway/internal/dto/authDto"
 	"learning-platform/api-gateway/internal/dto/enum"
+	"learning-platform/api-gateway/internal/dto/tutorDto"
 	"learning-platform/api-gateway/internal/dto/userDto"
 )
 
 type UserService struct {
 	client UserClient
+	tutor  UserTutorService
 }
 
 type UserClient interface {
@@ -23,9 +25,14 @@ type UserClient interface {
 	GetUsersWithPagination(request userDto.GetWithPagination) (*userDto.UsersWithCount, error)
 }
 
-func NewUserService(client UserClient) *UserService {
+type UserTutorService interface {
+	SetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error)
+}
+
+func NewUserService(client UserClient, tutor UserTutorService) *UserService {
 	return &UserService{
 		client: client,
+		tutor:  tutor,
 	}
 }
 
@@ -60,6 +67,13 @@ func (u *UserService) CreateUser(newUser authDto.RegisterRequest) (*int64, error
 	res, err := u.client.CreateUser(newUser)
 	if err != nil {
 		return nil, err
+	}
+
+	if newUser.Role == enum.RoleTutor {
+		_, err = u.tutor.SetTutorBoardLimit(*res)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return res, nil

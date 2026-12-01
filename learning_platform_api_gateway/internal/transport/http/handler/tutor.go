@@ -32,6 +32,8 @@ type TutorService interface {
 	DeleteTutorOffers(offerIDs []int64, tutorID int64) error
 	AddTutorSubjects(tutorID int64, subjectIDs []int64) ([]int64, error)
 	UpdateTutorSubjects(tutorID int64, subjectIDs []int64) ([]int64, error)
+	GetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error)
+	UpdateTutorBoardLimit(tutorBoardLimit tutorDto.TutorBoardLimit) (*tutorDto.TutorBoardLimit, error)
 }
 
 func NewTutorHandler(service TutorService, logger *zap.Logger) *TutorHandler {
@@ -744,6 +746,59 @@ func (t *TutorHandler) UpdateTutorSubjects(w http.ResponseWriter, r *http.Reques
 			zap.Error(err),
 		)
 		http.Error(w, "failed to update tutor subjects", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(res)
+}
+
+func (t *TutorHandler) GetTutorBoardLimit(w http.ResponseWriter, r *http.Request) {
+	userID, ok := r.Context().Value("user_id").(int64)
+	if !ok {
+		t.logger.Error(
+			"user unauthorized",
+			zap.Int64("userID", userID),
+		)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	res, err := t.service.GetTutorBoardLimit(userID)
+	if err != nil {
+		t.logger.Error(
+			"failed to get tutor board limit",
+			zap.Int64("tutorID", userID),
+		)
+		http.Error(w, "failed to get tutor board limit", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(res)
+}
+
+func (t *TutorHandler) UpdateTutorBoardLimit(w http.ResponseWriter, r *http.Request) {
+	var tutorBoardLimit tutorDto.TutorBoardLimit
+	err := json.NewDecoder(r.Body).Decode(&tutorBoardLimit)
+	if err != nil {
+		t.logger.Error(
+			"invalid update tutor board limit dto",
+			zap.Error(err),
+		)
+		http.Error(w, "invalid update tutor board limit dto", http.StatusBadRequest)
+		return
+	}
+
+	res, err := t.service.UpdateTutorBoardLimit(tutorBoardLimit)
+	if err != nil {
+		t.logger.Error(
+			"failed to update tutor board limit",
+			zap.Int64("tutorID", tutorBoardLimit.TutorID),
+		)
+		http.Error(w, "failed to update tutor board limit", http.StatusInternalServerError)
 		return
 	}
 

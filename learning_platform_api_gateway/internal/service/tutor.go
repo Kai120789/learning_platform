@@ -30,6 +30,9 @@ type TutorClient interface {
 	DeleteTutorOffers(offerIDs []int64, tutorID int64) error
 	AddTutorSubjects(tutorID int64, subjectIDs []int64) ([]int64, error)
 	UpdateTutorSubjects(tutorID int64, subjectIDs []int64) ([]int64, error)
+	SetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error)
+	GetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error)
+	UpdateTutorBoardLimit(tutorBoardLimit tutorDto.TutorBoardLimit) (*tutorDto.TutorBoardLimit, error)
 }
 
 type TutorSubjectService interface {
@@ -415,6 +418,33 @@ func (t *TutorService) AddTutorSubjects(tutorID int64, subjectIDs []int64) ([]in
 
 func (t *TutorService) UpdateTutorSubjects(tutorID int64, subjectIDs []int64) ([]int64, error) {
 	res, err := t.client.UpdateTutorSubjects(tutorID, subjectIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
+
+func (t *TutorService) SetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error) {
+	res, err := t.client.SetTutorBoardLimit(tutorID)
+	if err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
+
+func (t *TutorService) GetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error) {
+	res, err := t.client.GetTutorBoardLimit(tutorID)
+	if err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
+
+func (t *TutorService) UpdateTutorBoardLimit(tutorBoardLimit tutorDto.TutorBoardLimit) (*tutorDto.TutorBoardLimit, error) {
+	res, err := t.client.UpdateTutorBoardLimit(tutorBoardLimit)
 	if err != nil {
 		return nil, err
 	}

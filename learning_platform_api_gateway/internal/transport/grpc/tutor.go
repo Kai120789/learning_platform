@@ -424,3 +424,55 @@ func (t *TutorClient) UpdateTutorSubjects(tutorID int64, subjectIDs []int64) ([]
 
 	return resSubjectIDs.GetSubjectIds(), nil
 }
+
+func (t *TutorClient) SetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	resTutorBoardLimit, err := t.client.SetTutorBoardLimit(ctx, &tutorGRPC.SetTutorBoardLimitRequest{
+		TutorId: tutorID,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &tutorDto.TutorBoardLimit{
+		TutorID:    resTutorBoardLimit.GetTutorId(),
+		BoardLimit: resTutorBoardLimit.GetBoardLimit(),
+	}, nil
+}
+
+func (t *TutorClient) GetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	resTutorBoardLimit, err := t.client.GetTutorBoardLimit(ctx, &tutorGRPC.GetTutorBoardLimitRequest{
+		TutorId: tutorID,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &tutorDto.TutorBoardLimit{
+		TutorID:    resTutorBoardLimit.GetTutorId(),
+		BoardLimit: resTutorBoardLimit.GetBoardLimit(),
+	}, nil
+}
+
+func (t *TutorClient) UpdateTutorBoardLimit(tutorBoardLimit tutorDto.TutorBoardLimit) (*tutorDto.TutorBoardLimit, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	resTutorBoardLimit, err := t.client.UpdateTutorBoardLimit(ctx, &tutorGRPC.UpdateTutorBoardLimitRequest{
+		TutorId:       tutorBoardLimit.TutorID,
+		NewBoardLimit: tutorBoardLimit.BoardLimit,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &tutorDto.TutorBoardLimit{
+		TutorID:    resTutorBoardLimit.GetTutorId(),
+		BoardLimit: resTutorBoardLimit.GetBoardLimit(),
+	}, nil
+}

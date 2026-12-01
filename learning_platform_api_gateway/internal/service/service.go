@@ -31,9 +31,11 @@ type Client struct {
 }
 
 func New(client *Client, redis *redis.RedisStorage) *Service {
-	userService := NewUserService(client.UserClient)
+	userTutorService := NewUserService(client.UserClient, nil)
 	subjectService := NewSubjectService(client.SubjectClient)
+	tutorService := NewTutorService(client.TutorClient, subjectService, userTutorService)
 	mediaService := NewMediaService(client.MediaClient)
+	userService := NewUserService(client.UserClient, tutorService)
 	return &Service{
 		AuthService:     NewAuthService(client.AuthClient, userService, redis),
 		UserService:     userService,
@@ -43,7 +45,7 @@ func New(client *Client, redis *redis.RedisStorage) *Service {
 		SubjectService:  subjectService,
 		MediaService:    mediaService,
 		MaterialService: NewMaterialService(client.MaterialClient, mediaService),
-		TutorService:    NewTutorService(client.TutorClient, subjectService, userService),
-		BoardService:    NewBoardService(client.BoardClient),
+		TutorService:    tutorService,
+		BoardService:    NewBoardService(client.BoardClient, tutorService),
 	}
 }

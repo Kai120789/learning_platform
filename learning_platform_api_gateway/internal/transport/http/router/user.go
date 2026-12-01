@@ -20,6 +20,7 @@ type UserHandler interface {
 	ChangeUserEmail(w http.ResponseWriter, r *http.Request)
 	ChangeUserPassword(w http.ResponseWriter, r *http.Request)
 	GetUsersWithPagination(w http.ResponseWriter, r *http.Request)
+	GetUsersShortInfo(w http.ResponseWriter, r *http.Request)
 }
 
 func NewUserRouter() *UserRouter {
@@ -33,7 +34,7 @@ func (u *UserRouter) UserRoutes(
 	roleMiddleware func(minNeededRole enum.UserRole) func(http.Handler) http.Handler,
 ) {
 	r.With(jwtMiddleware).Route("/api/user", func(r chi.Router) {
-		r.With(roleMiddleware(enum.RoleStudent)).Get("/{userID}", h.GetUserByID)
+		//r.With(roleMiddleware(enum.RoleStudent)).Get("/{userID}", h.GetUserByID)
 		r.With(roleMiddleware(enum.RoleStudent)).Get("/data", h.GetUserData)
 		r.With(roleMiddleware(enum.RoleStudent)).Put("/info", h.UpdateUserInfo)
 		r.With(roleMiddleware(enum.RoleStudent)).Put("/settings", h.UpdateUserSettings)
@@ -44,5 +45,7 @@ func (u *UserRouter) UserRoutes(
 		r.With(roleMiddleware(enum.RoleStudent)).Patch("/password", h.ChangeUserPassword)
 		r.With(roleMiddleware(enum.RoleAdmin)).Post("/", h.CreateUser)
 		r.With(roleMiddleware(enum.RoleTutor)).Get("/", h.GetUsersWithPagination)
+
+		r.With(roleMiddleware(enum.RoleStudent)).Post("/board", h.GetUsersShortInfo)
 	})
 }

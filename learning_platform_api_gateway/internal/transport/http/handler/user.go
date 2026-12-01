@@ -25,6 +25,7 @@ type UserService interface {
 	UpdateUserTheme(userID int64, theme enum.UserTheme) error
 	UpdateUserAvatar(userID int64, avatar string) error
 	GetUsersWithPagination(request userDto.GetWithPagination) (*userDto.UsersWithCount, error)
+	GetUsersShortInfo(userIDs []int64) ([]userDto.UserShortInfo, error)
 }
 
 func NewUserHandler(service UserService, logger *zap.Logger) *UserHandler {
@@ -290,6 +291,52 @@ func (u *UserHandler) GetUsersWithPagination(w http.ResponseWriter, r *http.Requ
 			zap.Error(err),
 		)
 		http.Error(w, "failed to get users with pagination", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(res)
+}
+
+func (u *UserHandler) GetUsersShortInfo(w http.ResponseWriter, r *http.Request) {
+	userID, ok := r.Context().Value("user_id").(int64)
+	if !ok {
+		u.logger.Error(
+			"user unauthorized",
+			zap.Int64("userID", userID),
+		)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	var users userDto.GetUsersShortInfo
+	err := json.NewDecoder(r.Body).Decode(&users)
+	if err != nil {
+		u.logger.Error("invalid get users short info dto")
+		http.Error(w, "invalid get users short info dto", http.StatusBadRequest)
+		return
+	}
+
+	checkInclude := false
+	for _, oneUserID := range users.UserIDs {
+		if oneUserID == userID {
+			checkInclude = true
+		}
+	}
+
+	if !checkInclude {
+		http.Error(w, "board users list not allowed", http.StatusForbidden)
+		return
+	}
+
+	res, err := u.service.GetUsersShortInfo(users.UserIDs)
+	if err != nil {
+		u.logger.Error(
+			"failed to get users short info",
+			zap.Error(err),
+		)
+		http.Error(w, "failed to get users short info", http.StatusInternalServerError)
 		return
 	}
 

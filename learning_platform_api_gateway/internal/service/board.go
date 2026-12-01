@@ -1,9 +1,13 @@
 package service
 
-import "learning-platform/api-gateway/internal/dto/boardDto"
+import (
+	"learning-platform/api-gateway/internal/dto/boardDto"
+	"learning-platform/api-gateway/internal/dto/tutorDto"
+)
 
 type BoardService struct {
 	client BoardClient
+	tutor  BoardTutorService
 }
 
 type BoardClient interface {
@@ -14,11 +18,17 @@ type BoardClient interface {
 	UpdateBoard(title string, tutorID, boardID int64) (*boardDto.Board, error)
 }
 
+type BoardTutorService interface {
+	GetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error)
+}
+
 func NewBoardService(
 	client BoardClient,
+	tutor BoardTutorService,
 ) *BoardService {
 	return &BoardService{
 		client: client,
+		tutor:  tutor,
 	}
 }
 
@@ -33,10 +43,12 @@ func (b *BoardService) GetBoard(boardID int64) (*boardDto.Board, error) {
 }
 
 func (b *BoardService) CreateBoard(title string, tutorID int64) (*boardDto.Board, error) {
-	// TODO: Убрать хардкод
-	tutorBoardLimit := 5
+	tutorBoardLimit, err := b.tutor.GetTutorBoardLimit(tutorID)
+	if err != nil {
+		return nil, err
+	}
 
-	res, err := b.client.CreateBoard(title, tutorID, int64(tutorBoardLimit))
+	res, err := b.client.CreateBoard(title, tutorID, tutorBoardLimit.BoardLimit)
 	if err != nil {
 		return nil, err
 	}

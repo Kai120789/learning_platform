@@ -26,6 +26,8 @@ type TutorHandler interface {
 	DeleteTutorOffers(w http.ResponseWriter, r *http.Request)
 	AddTutorSubjects(w http.ResponseWriter, r *http.Request)
 	UpdateTutorSubjects(w http.ResponseWriter, r *http.Request)
+	GetTutorBoardLimit(w http.ResponseWriter, r *http.Request)
+	UpdateTutorBoardLimit(w http.ResponseWriter, r *http.Request)
 }
 
 func NewTutorRouter() *TutorRouter {
@@ -63,6 +65,10 @@ func (t *TutorRouter) TutorRoutes(
 		r.With(roleMiddleware(enum.RoleTutor)).Route("/subject", func(r chi.Router) {
 			r.Post("/", h.AddTutorSubjects)
 			r.Put("/", h.UpdateTutorSubjects)
+		})
+		r.Route("/board-limit", func(r chi.Router) {
+			r.With(roleMiddleware(enum.RoleTutor)).Get("/", h.GetTutorBoardLimit)
+			r.With(roleMiddleware(enum.RoleAdmin)).Put("/", h.UpdateTutorBoardLimit)
 		})
 	})
 }
