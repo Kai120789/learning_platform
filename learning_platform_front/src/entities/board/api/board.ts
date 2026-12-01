@@ -1,7 +1,7 @@
 import { $api } from "@/app/providers/storeProvider/config/api"
 import { createAsyncThunk } from "@reduxjs/toolkit"
 import axios from "axios"
-import type { BoardResponse } from "../model/types"
+import type { BoardResponse, TutorBoardLimitResponse } from "../model/types"
 
 function rejectMessage(error: unknown) {
     if (axios.isAxiosError(error)) {
@@ -40,6 +40,24 @@ export const getTutorBoards = createAsyncThunk<
                 `${import.meta.env.VITE_SERVER_ENDPOINT}/api/board`,
             )
             return response.data ?? []
+        } catch (error) {
+            return rejectWithValue(rejectMessage(error))
+        }
+    },
+)
+
+export const getTutorBoardLimit = createAsyncThunk<
+    TutorBoardLimitResponse,
+    void,
+    { rejectValue: string }
+>(
+    "getTutorBoardLimit",
+    async (_, { rejectWithValue }) => {
+        try {
+            const response = await $api.get<TutorBoardLimitResponse>(
+                `${import.meta.env.VITE_SERVER_ENDPOINT}/api/tutor/board-limit`,
+            )
+            return response.data
         } catch (error) {
             return rejectWithValue(rejectMessage(error))
         }

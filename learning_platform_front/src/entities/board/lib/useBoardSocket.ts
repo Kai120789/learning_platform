@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { applyBoardMessage, buildBoardWsUrl, parseBoardMessage } from "../api/boardSocket"
-import type { BoardClientMessage, BoardItem } from "../model/types"
+import type { BoardClientMessage, BoardItem, PresenceMessage } from "../model/types"
 
 export type BoardSocketStatus = "connecting" | "open" | "closed"
 
 export function useBoardSocket(boardId: number) {
     const socketRef = useRef<WebSocket | null>(null)
     const [items, setItems] = useState<BoardItem[]>([])
+    const [presenceIds, setPresenceIds] = useState<number[]>([])
+    const [presenceSeen, setPresenceSeen] = useState(false)
     const [version, setVersion] = useState(0)
     const [status, setStatus] = useState<BoardSocketStatus>("connecting")
     const [attempt, setAttempt] = useState(0)
@@ -18,6 +20,8 @@ export function useBoardSocket(boardId: number) {
         }
 
         setItems([])
+        setPresenceIds([])
+        setPresenceSeen(false)
         setVersion(0)
         setStatus("connecting")
         const socket = new WebSocket(buildBoardWsUrl(boardId))
@@ -28,6 +32,11 @@ export function useBoardSocket(boardId: number) {
         socket.onmessage = (event) => {
             const data = parseBoardMessage(String(event.data))
             if (!data) return
+            if (data.envelope.type === "presence") {
+                setPresenceSeen(true)
+                setPresenceIds((data as PresenceMessage).user_ids ?? [])
+                return
+            }
             if (data.envelope.type === "snapshot") setVersion(data.envelope.version)
             else setVersion((value) => value + 1)
             setItems((prev) => applyBoardMessage(prev, data))
@@ -50,5 +59,5 @@ export function useBoardSocket(boardId: number) {
 
     const reconnect = useCallback(() => setAttempt((value) => value + 1), [])
 
-    return { items, version, status, send, reconnect }
+    return { items, presenceIds, presenceSeen, version, status, send, reconnect }
 }

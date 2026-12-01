@@ -1,4 +1,5 @@
 export { getUserData } from "./api/getUserData"
+export { getUsersShortInfo } from "./api/getUsersShortInfo"
 export { getUsersWithPagination } from "./api/getUsersWithPagination"
 export { updateUserAvatar } from "./api/updateUserAvatar"
 export { updateUserInfo } from "./api/updateUserInfo"
@@ -13,6 +14,7 @@ export type {
     UserInfoRequest,
     UserInfoResponse,
     UserSchema,
+    UserShortInfo,
     UserSettingsRequest,
     UserSettingsResponse,
 } from "./types/types"

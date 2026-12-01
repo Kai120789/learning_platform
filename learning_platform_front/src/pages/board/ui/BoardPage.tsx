@@ -1,9 +1,11 @@
 import { useBoardSocket, type BoardItem } from "@/entities/board"
 import { getRouteBoards, getRouteSchedule } from "@/app/router/routePaths"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
-import { getUserFullData, useCanEdit } from "@/entities/user"
+import { getUserFullData, getUsersShortInfo, useCanEdit, type UserShortInfo } from "@/entities/user"
 import { cn } from "@/shared/lib/utils"
+import { Avatar, AvatarFallback } from "@/shared/ui/Avatar"
 import { Input } from "@/shared/ui/Input"
+import { Separator } from "@/shared/ui/Separator"
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/Popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/Tooltip"
 import {
@@ -103,8 +105,11 @@ export default function BoardPage() {
     const boardReady = Number.isInteger(boardId) && boardId > 0
     const navigate = useNavigate()
     const canEdit = useCanEdit()
-    const userId = useAppSelector(getUserFullData)?.user.userID ?? 0
-    const { items, send } = useBoardSocket(boardReady ? boardId : 0)
+    const userData = useAppSelector(getUserFullData)
+    const userId = userData?.user.userID ?? 0
+    const { items, presenceIds, presenceSeen, send } = useBoardSocket(boardReady ? boardId : 0)
+    const [people, setPeople] = useState<UserShortInfo[] | null>(null)
+    const peopleRequest = useRef(0)
     const [tool, setTool] = useState<BoardTool>("select")
     const [color, setColor] = useState("#111827")
     const [fill, setFill] = useState("#dbeafe")
@@ -131,6 +136,27 @@ export default function BoardPage() {
         if (boardReady) return
         navigate(canEdit ? getRouteBoards() : getRouteSchedule(), { replace: true })
     }, [boardReady, canEdit, navigate])
+
+    useEffect(() => {
+        if (!presenceSeen) {
+            setPeople(null)
+            return
+        }
+        const ids = presenceIds
+        if (ids.length === 0) {
+            setPeople([])
+            return
+        }
+        const requested = userId > 0 && !ids.includes(userId) ? [...ids, userId] : ids
+        const current = ++peopleRequest.current
+        getUsersShortInfo(requested)
+            .then((users) => {
+                if (current !== peopleRequest.current) return
+                const allowed = new Set(ids)
+                setPeople(users.filter((user) => allowed.has(user.id)))
+            })
+            .catch(() => undefined)
+    }, [presenceIds, presenceSeen, userId])
 
     const sendItem = (type: "add" | "update", item: BoardItem) => {
         const stamped = type === "add" ? { ...item, z_index: nextZIndex(itemsRef.current) } : item
@@ -231,6 +257,15 @@ export default function BoardPage() {
         window.localStorage.setItem(BACKGROUND_KEY, next)
     }
 
+    const selfPerson: UserShortInfo | null = userId > 0
+        ? {
+            id: userId,
+            name: userData?.userInfo.name ?? "",
+            surname: userData?.userInfo.surname ?? "",
+        }
+        : null
+    const shownPeople = people ?? (selfPerson ? [selfPerson] : [])
+
     const showText = tool === "text" || selected?.type === "TEXT"
     const showImage = tool === "image" || selected?.type === "IMAGE"
     const showFill = selectedItems.length
@@ -261,14 +296,15 @@ export default function BoardPage() {
                     background={background}
                 />
 
-                <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 p-3">
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-20 p-3">
                     <Link
                         to={canEdit ? getRouteBoards() : getRouteSchedule()}
-                        className="pointer-events-auto flex h-10 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm shadow-lg hover:bg-accent"
+                        className="pointer-events-auto flex h-10 w-max items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm shadow-lg hover:bg-accent"
                     >
                         <ArrowLeft className="size-4" />
                         {t("board.back")}
                     </Link>
+                    <BoardPeople people={shownPeople} selfId={userId} youLabel={t("board.you")} />
 
                     {selectedIds.length > 0 && (
                         <div className="pointer-events-auto absolute top-3 left-1/2 flex h-10 -translate-x-1/2 items-center gap-0.5 rounded-xl border border-border bg-background px-1 shadow-lg">
@@ -297,61 +333,51 @@ export default function BoardPage() {
                         </div>
                     )}
 
-                    <div className="pointer-events-auto flex h-10 max-w-[70%] items-center gap-2 rounded-xl border border-border bg-background px-2 shadow-lg">
-                        <div className="flex items-center gap-1">
-                        <ColorPicker
-                            label={t("board.stroke")}
-                            value={selected?.color || color}
-                            colors={strokePalette}
-                            onChange={(next) => {
+                </div>
+
+                <div className={cn(
+                    "absolute z-20",
+                    dock === "left" && "top-1/2 left-3 -translate-y-1/2",
+                    dock === "right" && "top-1/2 right-3 -translate-y-1/2",
+                    dock === "bottom" && "bottom-4 left-1/2 -translate-x-1/2",
+                )}>
+                    {dock === "bottom" && (
+                        <div className="absolute top-1/2 right-full mr-2 -translate-y-1/2">
+                        <ColorDock
+                            side="top"
+                            showFill={showFill}
+                            showText={showText}
+                            showImage={showImage}
+                            strokeLabel={t("board.stroke")}
+                            fillLabel={t("board.fill")}
+                            textPlaceholder={t("board.text")}
+                            imagePlaceholder={t("board.imageUrl")}
+                            stroke={selected?.color || color}
+                            fill={selected?.fill || fill}
+                            textValue={selected?.type === "TEXT" ? selected.text || "" : text}
+                            imageValue={selected?.type === "IMAGE" ? selected.image_url || "" : imageUrl}
+                            onStroke={(next) => {
                                 setColor(next)
                                 paintSelected({ color: next })
                             }}
+                            onFill={(next) => {
+                                setFill(next)
+                                paintSelected({ fill: next })
+                            }}
+                            onText={(next) => {
+                                if (selected?.type === "TEXT") paintSelected({ text: next })
+                                else setText(next)
+                            }}
+                            onImage={(next) => {
+                                if (selected?.type === "IMAGE") paintSelected({ image_url: next })
+                                else setImageUrl(next)
+                            }}
                         />
-                        {showFill && (
-                            <ColorPicker
-                                label={t("board.fill")}
-                                value={selected?.fill || fill}
-                                colors={fillPalette}
-                                onChange={(next) => {
-                                    setFill(next)
-                                    paintSelected({ fill: next })
-                                }}
-                            />
-                        )}
                         </div>
-                        {showText && (
-                            <Input
-                                value={selected?.type === "TEXT" ? selected.text || "" : text}
-                                onChange={(event) => {
-                                    const next = event.target.value
-                                    if (selected?.type === "TEXT") paintSelected({ text: next })
-                                    else setText(next)
-                                }}
-                                placeholder={t("board.text")}
-                                className="h-8 w-36"
-                            />
-                        )}
-                        {showImage && (
-                            <Input
-                                value={selected?.type === "IMAGE" ? selected.image_url || "" : imageUrl}
-                                onChange={(event) => {
-                                    const next = event.target.value
-                                    if (selected?.type === "IMAGE") paintSelected({ image_url: next })
-                                    else setImageUrl(next)
-                                }}
-                                placeholder={t("board.imageUrl")}
-                                className="h-8 w-52"
-                            />
-                        )}
-                    </div>
-                </div>
-
+                    )}
                 <aside className={cn(
-                    "absolute z-20 flex gap-1 rounded-2xl border border-border bg-background p-1.5 shadow-lg",
-                    dock === "left" && "top-1/2 left-3 -translate-y-1/2 flex-col",
-                    dock === "right" && "top-1/2 right-3 -translate-y-1/2 flex-col",
-                    dock === "bottom" && "bottom-4 left-1/2 -translate-x-1/2 flex-row",
+                    "flex gap-1 rounded-2xl border border-border bg-background p-1.5 shadow-lg",
+                    dock === "bottom" ? "flex-row" : "flex-col",
                 )}>
                     {tools.map((oneTool) => {
                         const Icon = oneTool.icon
@@ -422,7 +448,145 @@ export default function BoardPage() {
                         </TooltipContent>
                     </Tooltip>
                 </aside>
+                    {dock !== "bottom" && (
+                        <div className={cn("absolute top-full mt-2", dock === "left" ? "left-0" : "right-0")}>
+                        <ColorDock
+                            side={dock === "left" ? "right" : "left"}
+                            showFill={showFill}
+                            showText={showText}
+                            showImage={showImage}
+                            strokeLabel={t("board.stroke")}
+                            fillLabel={t("board.fill")}
+                            textPlaceholder={t("board.text")}
+                            imagePlaceholder={t("board.imageUrl")}
+                            stroke={selected?.color || color}
+                            fill={selected?.fill || fill}
+                            textValue={selected?.type === "TEXT" ? selected.text || "" : text}
+                            imageValue={selected?.type === "IMAGE" ? selected.image_url || "" : imageUrl}
+                            onStroke={(next) => {
+                                setColor(next)
+                                paintSelected({ color: next })
+                            }}
+                            onFill={(next) => {
+                                setFill(next)
+                                paintSelected({ fill: next })
+                            }}
+                            onText={(next) => {
+                                if (selected?.type === "TEXT") paintSelected({ text: next })
+                                else setText(next)
+                            }}
+                            onImage={(next) => {
+                                if (selected?.type === "IMAGE") paintSelected({ image_url: next })
+                                else setImageUrl(next)
+                            }}
+                        />
+                        </div>
+                    )}
+                </div>
             </div>
+    )
+}
+
+function BoardPeople({
+    people,
+    selfId,
+    youLabel,
+}: {
+    people: UserShortInfo[]
+    selfId: number
+    youLabel: string
+}) {
+    if (people.length === 0) return null
+
+    return (
+        <div className="pointer-events-auto absolute top-3 right-3 flex max-h-52 w-max flex-col overflow-y-auto rounded-xl border border-border bg-background py-1 shadow-lg">
+            {people.map((person) => {
+                const name = [person.name, person.surname].map((part) => part.trim()).filter(Boolean).join(" ")
+                const initials = `${person.name?.[0] ?? ""}${person.surname?.[0] ?? ""}`.toUpperCase() || "?"
+                return (
+                    <div key={person.id} className="flex h-10 items-center gap-2 px-4">
+                        <Avatar size="sm" className="shrink-0">
+                            <AvatarFallback className="text-[10px] font-medium">{initials}</AvatarFallback>
+                        </Avatar>
+                        <span className="text-sm font-medium whitespace-nowrap">{name || String(person.id)}</span>
+                        {person.id === selfId && (
+                            <span className="ml-2 flex items-center gap-3">
+                                <span className="flex h-4 items-center">
+                                    <Separator orientation="vertical" />
+                                </span>
+                                <span className="text-xs text-muted-foreground">{youLabel}</span>
+                            </span>
+                        )}
+                    </div>
+                )
+            })}
+        </div>
+    )
+}
+
+function ColorDock({
+    side,
+    showFill,
+    showText,
+    showImage,
+    strokeLabel,
+    fillLabel,
+    textPlaceholder,
+    imagePlaceholder,
+    stroke,
+    fill,
+    textValue,
+    imageValue,
+    onStroke,
+    onFill,
+    onText,
+    onImage,
+}: {
+    side: "top" | "right" | "left"
+    showFill: boolean
+    showText: boolean
+    showImage: boolean
+    strokeLabel: string
+    fillLabel: string
+    textPlaceholder: string
+    imagePlaceholder: string
+    stroke: string
+    fill: string
+    textValue: string
+    imageValue: string
+    onStroke: (value: string) => void
+    onFill: (value: string) => void
+    onText: (value: string) => void
+    onImage: (value: string) => void
+}) {
+    const vertical = side !== "top"
+
+    return (
+        <div className={cn(
+            "flex rounded-2xl border border-border bg-background p-1.5 shadow-lg",
+            vertical ? "flex-col items-center gap-1" : "flex-row items-center gap-1",
+        )}>
+            <ColorPicker label={strokeLabel} value={stroke} colors={strokePalette} side={side} onChange={onStroke} />
+            {showFill && (
+                <ColorPicker label={fillLabel} value={fill} colors={fillPalette} side={side} onChange={onFill} />
+            )}
+            {showText && (
+                <Input
+                    value={textValue}
+                    onChange={(event) => onText(event.target.value)}
+                    placeholder={textPlaceholder}
+                    className="h-8 w-36"
+                />
+            )}
+            {showImage && (
+                <Input
+                    value={imageValue}
+                    onChange={(event) => onImage(event.target.value)}
+                    placeholder={imagePlaceholder}
+                    className="h-8 w-52"
+                />
+            )}
+        </div>
     )
 }
 
@@ -430,11 +594,13 @@ function ColorPicker({
     label,
     value,
     colors,
+    side,
     onChange,
 }: {
     label: string
     value: string
     colors: string[]
+    side: "top" | "right" | "left"
     onChange: (value: string) => void
 }) {
     const { t } = useTranslation()
@@ -459,7 +625,7 @@ function ColorPicker({
             >
                 <ColorSwatch color={value} />
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-auto gap-2 p-2.5">
+            <PopoverContent side={side} align="center" sideOffset={8} className="w-auto gap-2 p-2.5">
                 <div className="text-xs font-medium">{label}</div>
                 <div className="grid grid-cols-6 gap-1.5">
                     {colors.map((color) => {

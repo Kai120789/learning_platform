@@ -10,13 +10,19 @@ export type BoardResponse = {
     tutor_id: number
 }
 
+export type TutorBoardLimitResponse = {
+    tutor_id: number
+    board_limit: number
+}
+
 export type BoardSchema = {
     data: Board[] | null
+    limit: number | null
     isLoading: boolean
     error?: string
 }
 
-export type BoardAction = "add" | "update" | "delete" | "snapshot"
+export type BoardAction = "add" | "update" | "delete" | "snapshot" | "presence"
 
 export type BoardItemType = "LINE" | "FIGURE" | "TEXT" | "IMAGE"
 
@@ -73,6 +79,11 @@ export interface DeleteMessage {
     object_ids: string[]
 }
 
+export interface PresenceMessage {
+    envelope: BoardEnvelope
+    user_ids: number[] | null
+}
+
 export type BoardClientMessage = AddMessage | UpdateMessage | DeleteMessage
 
-export type BoardSocketMessage = SnapshotMessage | BoardClientMessage
+export type BoardSocketMessage = SnapshotMessage | BoardClientMessage | PresenceMessage

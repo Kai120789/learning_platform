@@ -506,6 +506,7 @@
     },
     "board": {
         "back": "Назад",
+        "you": "Я",
         "delete": "Удалить",
         "customColor": "Свой цвет",
         "dock": {

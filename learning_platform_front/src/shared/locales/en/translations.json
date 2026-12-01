@@ -507,6 +507,7 @@
     },
     "board": {
         "back": "Back",
+        "you": "Me",
         "delete": "Delete",
         "customColor": "Custom color",
         "dock": {

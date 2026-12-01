@@ -1,5 +1,13 @@
 import type { UserGenderEnum, UserLanguageEnum, UserRoleEnum, UserStatusEnum, UserThemeEnum } from "@/shared/enums/user";
 
+export type UserShortInfo = {
+    id: number
+    name: string
+    surname: string
+    patronymic?: string | null
+    tg_username?: string | null
+}
+
 export interface UserSchema {
     data: UserFullData | null
     isAuth: boolean

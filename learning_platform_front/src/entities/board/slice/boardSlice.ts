@@ -1,9 +1,10 @@
 import { createSlice } from "@reduxjs/toolkit"
-import { createBoard, deleteBoard, getTutorBoards, updateBoard } from "../api/board"
+import { createBoard, deleteBoard, getTutorBoardLimit, getTutorBoards, updateBoard } from "../api/board"
 import type { Board, BoardResponse, BoardSchema } from "../model/types"
 
 const initialState: BoardSchema = {
     data: null,
+    limit: null,
     isLoading: false,
     error: undefined,
 }
@@ -34,6 +35,12 @@ const boardSlice = createSlice({
             state.isLoading = false
             state.error = ""
             state.data = action.payload.map(mapBoard)
+        })
+        builder.addCase(getTutorBoardLimit.fulfilled, (state, action) => {
+            state.limit = action.payload.board_limit
+        })
+        builder.addCase(getTutorBoardLimit.rejected, (state) => {
+            state.limit = null
         })
         builder.addCase(createBoard.fulfilled, (state, action) => {
             state.error = ""
