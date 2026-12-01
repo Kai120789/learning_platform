@@ -7,4 +7,5 @@ const (
 	UpdateItem  ActionType = "update"
 	DeleteItems ActionType = "delete"
 	GetSnapshot ActionType = "snapshot"
+	Presence    ActionType = "presence"
 )

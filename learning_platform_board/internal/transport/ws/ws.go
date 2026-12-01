@@ -41,8 +41,13 @@ func handleBoardWS(w http.ResponseWriter, r *http.Request, hub *Hub) {
 	}
 	defer conn.CloseNow()
 
-	hub.Join(strBoardID, conn)
-	defer hub.Leave(strBoardID, conn)
+	hub.Join(strBoardID, userID, conn)
+	defer func() {
+		hub.Leave(strBoardID, conn)
+		hub.BroadcastPresence(r.Context(), boardID)
+	}()
+
+	hub.BroadcastPresence(r.Context(), boardID)
 
 	snapshot, err := hub.Snapshot(boardID)
 	if err != nil {

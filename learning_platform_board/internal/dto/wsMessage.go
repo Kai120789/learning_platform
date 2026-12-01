@@ -27,3 +27,8 @@ type DeleteMessage struct {
 	Envelope  Envelope `json:"envelope"`
 	ObjectIDs []string `json:"object_ids"`
 }
+
+type PresenceMessage struct {
+	Envelope Envelope `json:"envelope"`
+	UserIDs  []int64  `json:"user_ids"`
+}

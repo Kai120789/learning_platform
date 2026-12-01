@@ -13,7 +13,7 @@ import (
 
 type Hub struct {
 	mu    sync.Mutex
-	rooms map[string]map[*websocket.Conn]struct{}
+	rooms map[string]map[*websocket.Conn]int64
 	live  LiveService
 }
 
@@ -27,18 +27,18 @@ type LiveService interface {
 
 func NewHub(live LiveService) *Hub {
 	return &Hub{
-		rooms: make(map[string]map[*websocket.Conn]struct{}),
+		rooms: make(map[string]map[*websocket.Conn]int64),
 		live:  live,
 	}
 }
 
-func (h *Hub) Join(boardID string, conn *websocket.Conn) {
+func (h *Hub) Join(boardID string, userID int64, conn *websocket.Conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.rooms[boardID] == nil {
-		h.rooms[boardID] = make(map[*websocket.Conn]struct{})
+		h.rooms[boardID] = make(map[*websocket.Conn]int64)
 	}
-	h.rooms[boardID][conn] = struct{}{}
+	h.rooms[boardID][conn] = userID
 }
 
 func (h *Hub) Leave(boardID string, conn *websocket.Conn) {
@@ -126,4 +126,44 @@ func (h *Hub) Broadcast(
 	for _, c := range conns {
 		_ = c.Write(ctx, websocket.MessageText, payload)
 	}
+}
+
+func (h *Hub) BroadcastPresence(ctx context.Context, boardID int64) {
+	ids := h.userIDs(strconv.FormatInt(boardID, 10))
+	payload, err := json.Marshal(dto.PresenceMessage{
+		Envelope: dto.Envelope{
+			Type:    enum.Presence,
+			BoardID: boardID,
+			Version: 0,
+		},
+		UserIDs: ids,
+	})
+	if err != nil {
+		return
+	}
+
+	h.mu.Lock()
+	conns := make([]*websocket.Conn, 0, len(h.rooms[strconv.FormatInt(boardID, 10)]))
+	for c := range h.rooms[strconv.FormatInt(boardID, 10)] {
+		conns = append(conns, c)
+	}
+	h.mu.Unlock()
+	for _, conn := range conns {
+		_ = conn.Write(ctx, websocket.MessageText, payload)
+	}
+}
+
+func (h *Hub) userIDs(boardID string) []int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	seen := make(map[int64]struct{})
+	ids := make([]int64, 0)
+	for _, userID := range h.rooms[boardID] {
+		if _, ok := seen[userID]; ok {
+			continue
+		}
+		seen[userID] = struct{}{}
+		ids = append(ids, userID)
+	}
+	return ids
 }
