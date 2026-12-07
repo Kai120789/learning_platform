@@ -1,0 +1,24 @@
+services:
+  learning-platform-vault:
+    image: hashicorp/vault:1.21.2
+    restart: unless-stopped
+    container_name: learning-platform-vault
+    cap_add:
+      - IPC_LOCK
+    env_file:
+      - ../.env
+    ports:
+      - "8200:8200"
+    volumes:
+      - ./vault/vault.hcl:/vault/config/vault.hcl:ro
+      - vault-data:/vault/data
+    command: server
+    healthcheck:
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  vault-data:

@@ -1,0 +1,26 @@
+services:
+  learning-platform-prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: learning-platform-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    env_file:
+      - ../.env
+    volumes:
+      - ./prometheus/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--storage.tsdb.retention.size=2GB"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  prometheus-data:
