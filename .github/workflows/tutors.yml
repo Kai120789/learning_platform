@@ -1,0 +1,31 @@
+name: Tutors CI
+
+on:
+  push:
+    paths:
+      - learning_platform_tutors/**
+      - .github/workflows/tutors.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: learning_platform_tutors
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: learning_platform_tutors/go.mod
+          cache-dependency-path: learning_platform_tutors/go.sum
+
+      - name: Test Tutors
+        run: go test ./...
+
+      - name: Build Tutors
+        run: go build -o "$RUNNER_TEMP/tutors" ./cmd
