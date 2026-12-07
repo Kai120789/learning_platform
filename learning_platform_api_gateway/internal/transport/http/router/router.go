@@ -2,7 +2,9 @@ package router
 
 import (
 	"github.com/go-chi/cors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"learning-platform/api-gateway/internal/dto/enum"
+	"learning-platform/api-gateway/internal/middleware"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -38,6 +40,7 @@ func New(
 	roleMiddleware func(minNeededRole enum.UserRole) func(http.Handler) http.Handler,
 ) http.Handler {
 	r := chi.NewRouter()
+	r.Use(middleware.HTTPMetrics)
 
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: []string{
@@ -82,6 +85,8 @@ func New(
 	router.MaterialRouter.MaterialRoutes(r, handler.MaterialHandler, jwtMiddleware, roleMiddleware)
 	router.TutorRouter.TutorRoutes(r, handler.TutorHandler, jwtMiddleware, roleMiddleware)
 	router.BoardRouter.BoardRoutes(r, handler.BoardHandler, jwtMiddleware, roleMiddleware)
+
+	r.Handle("/metrics", promhttp.Handler())
 
 	return r
 }

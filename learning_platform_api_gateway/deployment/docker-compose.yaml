@@ -4,9 +4,14 @@ services:
       context: ..
       dockerfile: ./build/Dockerfile
     container_name: learning-platform-api-gateway
+    env_file:
+      - ../../.env
     restart: on-failure
     depends_on:
-      - learning-platform-redis
+      learning-platform-redis:
+        condition: service_started
+      learning-platform-vault:
+        condition: service_healthy
     ports:
       - "8001:8001"
     volumes:

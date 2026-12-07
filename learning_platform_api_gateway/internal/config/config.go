@@ -1,7 +1,9 @@
 package config
 
 import (
+	"context"
 	"fmt"
+	vault "github.com/hashicorp/vault/api"
 	"os"
 	"strconv"
 
@@ -31,45 +33,84 @@ type Config struct {
 func GetConfig() *Config {
 	_ = godotenv.Load()
 
+	secret, err := getVaultSecrets(context.Background(), "learning-platform/local/api-gateway")
+	if err != nil {
+		panic("failed get vault secrets")
+	}
+
+	securitySecret, err := getVaultSecrets(context.Background(), "learning-platform/local/security")
+	if err != nil {
+		panic("failed get vault security secrets")
+	}
+
+	redisSecret, err := getVaultSecrets(context.Background(), "learning-platform/local/redis")
+	if err != nil {
+		panic("failed get vault redis secrets")
+	}
+
+	serviceSecret, err := getVaultSecrets(context.Background(), "learning-platform/local/service")
+	if err != nil {
+		panic("failed get vault service secrets")
+	}
+
 	cfg := &Config{}
 
-	cfg.LogLevel = getEnvStringValue("LOG_LEVEL")
-	cfg.ServerAddress = getEnvStringValue("SERVER_ADDRESS")
-	cfg.AuthServiceUrl = getEnvStringValue("AUTH_SERVICE_URL")
-	cfg.UserServiceUrl = getEnvStringValue("USER_SERVICE_URL")
-	cfg.LessonServiceUrl = getEnvStringValue("LESSON_SERVICE_URL")
-	cfg.GroupServiceUrl = getEnvStringValue("GROUP_SERVICE_URL")
-	cfg.SubjectServiceUrl = getEnvStringValue("SUBJECT_SERVICE_URL")
-	cfg.ScheduleServiceUrl = getEnvStringValue("SCHEDULE_SERVICE_URL")
-	cfg.MediaServiceUrl = getEnvStringValue("MEDIA_SERVICE_URL")
-	cfg.MaterialServiceUrl = getEnvStringValue("MATERIAL_SERVICE_URL")
-	cfg.TutorServiceUrl = getEnvStringValue("TUTOR_SERVICE_URL")
-	cfg.BoardServiceUrl = getEnvStringValue("BOARD_SERVICE_URL")
-	cfg.BoardServiceHttpUrl = getEnvStringValue("BOARD_SERVICE_HTTP_URL")
-	cfg.SignedKey = getEnvStringValue("SIGNED_KEY")
-	cfg.AccessTokenLiveTime = getEnvIntValue("ACCESS_TOKEN_LIVE_TIME", 5)
-	cfg.RefreshTokenLiveTime = getEnvIntValue("REFRESH_TOKEN_LIVE_TIME", 7)
-	cfg.RedisUrl = getEnvStringValue("REDIS_URL")
+	cfg.LogLevel = getVaultSecretValue(secret, "LOG_LEVEL")
+	cfg.ServerAddress = getVaultSecretValue(secret, "SERVER_ADDRESS")
+	cfg.AuthServiceUrl = getVaultSecretValue(serviceSecret, "AUTH_SERVICE_URL")
+	cfg.UserServiceUrl = getVaultSecretValue(serviceSecret, "USER_SERVICE_URL")
+	cfg.LessonServiceUrl = getVaultSecretValue(serviceSecret, "LESSON_SERVICE_URL")
+	cfg.GroupServiceUrl = getVaultSecretValue(serviceSecret, "GROUP_SERVICE_URL")
+	cfg.SubjectServiceUrl = getVaultSecretValue(serviceSecret, "SUBJECT_SERVICE_URL")
+	cfg.ScheduleServiceUrl = getVaultSecretValue(serviceSecret, "SCHEDULE_SERVICE_URL")
+	cfg.MediaServiceUrl = getVaultSecretValue(serviceSecret, "MEDIA_SERVICE_URL")
+	cfg.MaterialServiceUrl = getVaultSecretValue(serviceSecret, "MATERIAL_SERVICE_URL")
+	cfg.TutorServiceUrl = getVaultSecretValue(serviceSecret, "TUTOR_SERVICE_URL")
+	cfg.BoardServiceUrl = getVaultSecretValue(serviceSecret, "BOARD_SERVICE_URL")
+	cfg.BoardServiceHttpUrl = getVaultSecretValue(serviceSecret, "BOARD_SERVICE_HTTP_URL")
+	cfg.SignedKey = getVaultSecretValue(securitySecret, "SIGNED_KEY")
+	cfg.RedisUrl = getVaultSecretValue(redisSecret, "REDIS_URL")
+
+	cfg.AccessTokenLiveTime = getVaultSecretValueInt(securitySecret, "ACCESS_TOKEN_LIVE_TIME", 5)
+	cfg.RefreshTokenLiveTime = getVaultSecretValueInt(securitySecret, "REFRESH_TOKEN_LIVE_TIME", 7)
 
 	return cfg
 }
 
-func getEnvStringValue(envName string) string {
-	var cfgValue string
-
-	if envValue := os.Getenv(envName); envValue != "" {
-		cfgValue = envValue
-	} else {
-		cfgValue = ""
+func getVaultSecrets(ctx context.Context, secretPath string) (*vault.KVSecret, error) {
+	vaultAddr := os.Getenv("VAULT_ADDR")
+	vaultToken := os.Getenv("VAULT_TOKEN")
+	if vaultAddr == "" || vaultToken == "" {
+		return nil, fmt.Errorf("vault address and token must be set")
 	}
 
-	return cfgValue
+	cfg := vault.DefaultConfig()
+	cfg.Address = vaultAddr
+
+	client, err := vault.NewClient(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("vault client creation: %w", err)
+	}
+
+	secret, err := client.KVv2("secret").Get(ctx, secretPath)
+	if err != nil {
+		return nil, fmt.Errorf("read secret from vault: %w", err)
+	}
+
+	return secret, nil
 }
 
-func getEnvIntValue(envName string, fallbackValue int64) int64 {
-	cfgValue, err := strconv.Atoi(os.Getenv(envName))
+func getVaultSecretValue(secret *vault.KVSecret, secretName string) string {
+	if val := secret.Data[secretName].(string); val != "" {
+		return val
+	}
+
+	return ""
+}
+
+func getVaultSecretValueInt(secret *vault.KVSecret, secretName string, fallbackValue int64) int64 {
+	cfgValue, err := strconv.Atoi(secret.Data[secretName].(string))
 	if err != nil {
-		fmt.Errorf("string to int convert error: %w", err)
 		return fallbackValue
 	}
 
