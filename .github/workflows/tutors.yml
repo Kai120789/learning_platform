@@ -4,8 +4,13 @@ on:
   push:
     paths:
       - learning_platform_tutors/**
+      - deploy/**
       - .github/workflows/tutors.yml
   workflow_dispatch:
+
+concurrency:
+  group: tutors-ci-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -58,3 +63,45 @@ jobs:
             learning_platform_tutors
 
           docker push "$image"
+
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, k8s-deploy]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Apply Tutors migrations
+        run: |
+          kubectl -n data create configmap tutors-migrations \
+            --from-file=learning_platform_tutors/migrations \
+            --dry-run=client -o yaml |
+            kubectl apply -f -
+
+          job=$(kubectl -n data create -f deploy/jobs/tutors-migrate.yaml -o name)
+          if ! kubectl -n data wait --for=condition=complete "$job" --timeout=5m; then
+            kubectl -n data describe "$job" || true
+            kubectl -n data logs "$job" || true
+            exit 1
+          fi
+          kubectl -n data logs "$job"
+
+      - name: Deploy Tutors with Helm
+        env:
+          IMAGE_PULL_SECRET: ${{ vars.TUTORS_IMAGE_PULL_SECRET }}
+        run: |
+          helm_args=()
+          if [[ -n "$IMAGE_PULL_SECRET" ]]; then
+            helm_args+=(--set-string "imagePullSecrets[0].name=$IMAGE_PULL_SECRET")
+          fi
+
+          helm upgrade --install tutors ./deploy/charts/go-service \
+            --namespace learning-platform \
+            -f deploy/values/tutors.yaml \
+            --set-string image.repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/learning-platform-tutors" \
+            --set-string image.tag="$GITHUB_SHA" \
+            "${helm_args[@]}" \
+            --wait --timeout 5m
