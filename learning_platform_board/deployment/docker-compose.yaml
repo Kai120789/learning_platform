@@ -4,10 +4,16 @@ services:
       context: ..
       dockerfile: ./build/Dockerfile
     container_name: learning-platform-board
+    env_file:
+      - ../../.env
     restart: on-failure
     depends_on:
-      - learning-platform-postgres
-      - learning-platform-mongo
+      learning-platform-postgres:
+        condition: service_started
+      learning-platform-mongo:
+        condition: service_started
+      learning-platform-vault:
+        condition: service_healthy
     ports:
       - "50060:50060"
       - "8060:8060"
