@@ -1,0 +1,12 @@
+image:
+  repository: ghcr.io/kai120789/learning-platform-users
+  tag: ""
+
+service:
+  port: 50052
+
+vault:
+  address: "http://vault.vault.svc.cluster.local:8200"
+  tokenSecretName: users-vault
+
+imagePullSecrets: []

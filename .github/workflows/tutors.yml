@@ -4,7 +4,9 @@ on:
   push:
     paths:
       - learning_platform_tutors/**
-      - deploy/**
+      - deploy/charts/go-service/**
+      - deploy/jobs/tutors-migrate.yaml
+      - deploy/values/tutors.yaml
       - .github/workflows/tutors.yml
   workflow_dispatch:
 

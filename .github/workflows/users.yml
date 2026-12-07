@@ -1,0 +1,23 @@
+name: Users CI
+
+on:
+  push:
+    paths:
+      - learning_platform_users/**
+      - .github/workflows/users.yml
+      - .github/workflows/go-service.yml
+      - deploy/charts/go-service/**
+      - deploy/values/users.yaml
+      - deploy/jobs/users-migrate.yaml
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: ./.github/workflows/go-service.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      service: users
+      module: learning_platform_users
+      migrations: true

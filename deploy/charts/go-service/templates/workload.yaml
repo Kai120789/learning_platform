@@ -1,3 +1,4 @@
+{{- $portName := default "grpc" .Values.service.portName }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,29 +21,57 @@ spec:
         - name: app
           image: {{ printf "%s:%s" .Values.image.repository (required "image.tag is required" .Values.image.tag) | quote }}
           ports:
-            - name: grpc
+            - name: {{ $portName }}
               containerPort: {{ .Values.service.port }}
+            {{- range .Values.service.extraPorts }}
+            - name: {{ .name }}
+              containerPort: {{ .port }}
+            {{- end }}
+          {{- if or .Values.vault .Values.env }}
           env:
+            {{- with .Values.vault }}
             - name: VAULT_ADDR
-              value: {{ .Values.vault.address | quote }}
+              value: {{ .address | quote }}
             - name: VAULT_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.vault.tokenSecretName | quote }}
+                  name: {{ .tokenSecretName | quote }}
                   key: VAULT_TOKEN
+            {{- end }}
+            {{- with .Values.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
           readinessProbe:
             tcpSocket:
-              port: grpc
+              port: {{ $portName }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ .Release.Name }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
   type: ClusterIP
   selector:
     app.kubernetes.io/instance: {{ .Release.Name }}
   ports:
-    - name: grpc
+    - name: {{ $portName }}
       port: {{ .Values.service.port }}
-      targetPort: grpc
+      targetPort: {{ $portName }}
+{{- range .Values.service.extraPorts }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}-{{ .name }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+  ports:
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ .name }}
+{{- end }}
