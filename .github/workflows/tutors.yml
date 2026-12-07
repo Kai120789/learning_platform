@@ -29,3 +29,32 @@ jobs:
 
       - name: Build Tutors
         run: go build -o "$RUNNER_TEMP/tutors" ./cmd
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" |
+            docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and publish the Tutors image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/learning-platform-tutors:$GITHUB_SHA"
+
+          docker build \
+            --file learning_platform_tutors/build/Dockerfile.release \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --tag "$image" \
+            learning_platform_tutors
+
+          docker push "$image"
