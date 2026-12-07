@@ -4,10 +4,16 @@ services:
       context: ..
       dockerfile: ./build/Dockerfile
     container_name: learning-platform-materials
+    env_file:
+      - ../../.env
     restart: on-failure
     depends_on:
-      - learning-platform-media
-      - learning-platform-minio
+      learning-platform-media:
+        condition: service_started
+      learning-platform-minio:
+        condition: service_started
+      learning-platform-vault:
+        condition: service_healthy
     ports:
       - "50058:50058"
     volumes:
