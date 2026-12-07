@@ -4,10 +4,16 @@ services:
       context: ..
       dockerfile: ./build/Dockerfile
     container_name: learning-platform-auth
+    env_file:
+      - ../../.env
     restart: on-failure
     depends_on:
-      - learning-platform-redis
-      - learning-platform-postgres
+      learning-platform-redis:
+        condition: service_started
+      learning-platform-postgres:
+        condition: service_started
+      learning-platform-vault:
+        condition: service_healthy
     ports:
       - "50051:50051"
     volumes:
