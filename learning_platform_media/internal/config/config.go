@@ -3,10 +3,15 @@ package config
 import (
 	"context"
 	"fmt"
+	"os"
+	"strings"
+	"time"
+
 	vault "github.com/hashicorp/vault/api"
 	"github.com/joho/godotenv"
-	"os"
 )
+
+const vaultServiceAccountTokenPath = "/var/run/secrets/vault/token"
 
 type Config struct {
 	GRPCServerAddress string
@@ -20,14 +25,23 @@ type Config struct {
 func GetConfig() *Config {
 	_ = godotenv.Load()
 
-	secret, err := getVaultSecrets(context.Background(), "learning-platform/local/media")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	client, err := newVaultClient(ctx)
 	if err != nil {
-		panic("failed get vault secrets")
+		panic(fmt.Errorf("load media config: %w", err))
 	}
 
-	minioSecret, err := getVaultSecrets(context.Background(), "learning-platform/local/minio")
+	kv := client.KVv2("secret")
+	secret, err := kv.Get(ctx, "learning-platform/local/media")
 	if err != nil {
-		panic("failed get vault minio secrets")
+		panic(fmt.Errorf("read Vault secret learning-platform/local/media: %w", err))
+	}
+
+	minioSecret, err := kv.Get(ctx, "learning-platform/local/minio")
+	if err != nil {
+		panic(fmt.Errorf("read Vault secret learning-platform/local/minio: %w", err))
 	}
 
 	var cfg Config
@@ -42,11 +56,10 @@ func GetConfig() *Config {
 	return &cfg
 }
 
-func getVaultSecrets(ctx context.Context, secretPath string) (*vault.KVSecret, error) {
+func newVaultClient(ctx context.Context) (*vault.Client, error) {
 	vaultAddr := os.Getenv("VAULT_ADDR")
-	vaultToken := os.Getenv("VAULT_TOKEN")
-	if vaultAddr == "" || vaultToken == "" {
-		return nil, fmt.Errorf("vault address and token must be set")
+	if vaultAddr == "" {
+		return nil, fmt.Errorf("VAULT_ADDR must be set")
 	}
 
 	cfg := vault.DefaultConfig()
@@ -57,12 +70,32 @@ func getVaultSecrets(ctx context.Context, secretPath string) (*vault.KVSecret, e
 		return nil, fmt.Errorf("vault client creation: %w", err)
 	}
 
-	secret, err := client.KVv2("secret").Get(ctx, secretPath)
-	if err != nil {
-		return nil, fmt.Errorf("read secret from vault: %w", err)
+	if role := os.Getenv("VAULT_KUBERNETES_ROLE"); role != "" {
+		jwt, err := os.ReadFile(vaultServiceAccountTokenPath)
+		if err != nil {
+			return nil, fmt.Errorf("read Vault service account token: %w", err)
+		}
+		client.ClearToken()
+		login, err := client.Logical().WriteWithContext(ctx, "auth/kubernetes/login", map[string]interface{}{
+			"role": role,
+			"jwt":  strings.TrimSpace(string(jwt)),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("Vault Kubernetes login for role %q: %w", role, err)
+		}
+		if login == nil || login.Auth == nil || login.Auth.ClientToken == "" {
+			return nil, fmt.Errorf("Vault Kubernetes login returned no token for role %q", role)
+		}
+		client.SetToken(login.Auth.ClientToken)
+	} else {
+		token := os.Getenv("VAULT_TOKEN")
+		if token == "" {
+			return nil, fmt.Errorf("set VAULT_TOKEN or VAULT_KUBERNETES_ROLE")
+		}
+		client.SetToken(token)
 	}
 
-	return secret, nil
+	return client, nil
 }
 
 func getVaultSecretValue(secret *vault.KVSecret, secretName string) string {

@@ -1,0 +1,21 @@
+name: Media CI
+
+on:
+  push:
+    paths:
+      - learning_platform_media/**
+      - .github/workflows/media.yml
+      - .github/workflows/go-service.yml
+      - deploy/charts/go-service/**
+      - deploy/values/media.yaml
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: ./.github/workflows/go-service.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      service: media
+      module: learning_platform_media
