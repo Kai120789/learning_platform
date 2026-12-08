@@ -1,0 +1,13 @@
+image:
+  repository: ghcr.io/kai120789/learning-platform-api-gateway
+  tag: ""
+
+service:
+  port: 8001
+  portName: http
+
+vault:
+  address: "http://vault.vault.svc.cluster.local:8200"
+  kubernetesRole: api-gateway
+
+imagePullSecrets: []
