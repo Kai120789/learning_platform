@@ -1,0 +1,23 @@
+name: Groups CI
+
+on:
+  push:
+    paths:
+      - learning_platform_groups/**
+      - .github/workflows/groups.yml
+      - .github/workflows/go-service.yml
+      - deploy/charts/go-service/**
+      - deploy/values/groups.yaml
+      - deploy/jobs/groups-migrate.yaml
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: ./.github/workflows/go-service.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      service: groups
+      module: learning_platform_groups
+      migrations: true
