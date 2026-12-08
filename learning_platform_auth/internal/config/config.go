@@ -17,7 +17,6 @@ const vaultServiceAccountTokenPath = "/var/run/secrets/vault/token"
 type Config struct {
 	GRPCServerAddress    string
 	LogLevel             string
-	DBDSN                string
 	RedisUrl             string
 	UserServiceUrl       string
 	AccessTokenLifeTime  int64
@@ -63,7 +62,6 @@ func GetConfig() *Config {
 
 	cfg.LogLevel = getVaultSecretValue(secret, "LOG_LEVEL")
 	cfg.GRPCServerAddress = getVaultSecretValue(secret, "GRPC_SERVER_ADDRESS")
-	cfg.DBDSN = getVaultSecretValue(secret, "DBDSN")
 	cfg.RedisUrl = getVaultSecretValue(redisSecret, "REDIS_URL")
 	cfg.UserServiceUrl = getVaultSecretValue(serviceSecret, "USER_SERVICE_URL")
 	cfg.Issuer = getVaultSecretValue(secret, "ISSUER")
