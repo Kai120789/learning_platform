@@ -1,0 +1,21 @@
+name: Auth CI
+
+on:
+  push:
+    paths:
+      - learning_platform_auth/**
+      - .github/workflows/auth.yml
+      - .github/workflows/go-service.yml
+      - deploy/charts/go-service/**
+      - deploy/values/auth.yaml
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: ./.github/workflows/go-service.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      service: auth
+      module: learning_platform_auth
