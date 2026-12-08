@@ -1,0 +1,23 @@
+name: Subjects CI
+
+on:
+  push:
+    paths:
+      - learning_platform_subjects/**
+      - .github/workflows/subjects.yml
+      - .github/workflows/go-service.yml
+      - deploy/charts/go-service/**
+      - deploy/values/subjects.yaml
+      - deploy/jobs/subjects-migrate.yaml
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: ./.github/workflows/go-service.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      service: subjects
+      module: learning_platform_subjects
+      migrations: true

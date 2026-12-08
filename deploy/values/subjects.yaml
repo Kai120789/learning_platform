@@ -1,0 +1,12 @@
+image:
+  repository: ghcr.io/kai120789/learning-platform-subjects
+  tag: ""
+
+service:
+  port: 50055
+
+vault:
+  address: "http://vault.vault.svc.cluster.local:8200"
+  kubernetesRole: subjects
+
+imagePullSecrets: []
