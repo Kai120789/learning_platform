@@ -1,4 +1,13 @@
 {{- $portName := default "grpc" .Values.service.portName }}
+{{- $vault := .Values.vault | default dict }}
+{{- if $vault.kubernetesRole }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}
+automountServiceAccountToken: false
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,6 +22,17 @@ spec:
       labels:
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      {{- if $vault.kubernetesRole }}
+      serviceAccountName: {{ .Release.Name }}
+      volumes:
+        - name: vault-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: vault
+                  expirationSeconds: 600
+                  path: token
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -20,6 +40,12 @@ spec:
       containers:
         - name: app
           image: {{ printf "%s:%s" .Values.image.repository (required "image.tag is required" .Values.image.tag) | quote }}
+          {{- if $vault.kubernetesRole }}
+          volumeMounts:
+            - name: vault-token
+              mountPath: /var/run/secrets/vault
+              readOnly: true
+          {{- end }}
           ports:
             - name: {{ $portName }}
               containerPort: {{ .Values.service.port }}
@@ -32,11 +58,16 @@ spec:
             {{- with .Values.vault }}
             - name: VAULT_ADDR
               value: {{ .address | quote }}
+            {{- if .kubernetesRole }}
+            - name: VAULT_KUBERNETES_ROLE
+              value: {{ .kubernetesRole | quote }}
+            {{- else }}
             - name: VAULT_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: {{ .tokenSecretName | quote }}
                   key: VAULT_TOKEN
+            {{- end }}
             {{- end }}
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}

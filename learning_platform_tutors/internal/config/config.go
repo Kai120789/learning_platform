@@ -3,10 +3,15 @@ package config
 import (
 	"context"
 	"fmt"
+	"os"
+	"strings"
+	"time"
+
 	vault "github.com/hashicorp/vault/api"
 	"github.com/joho/godotenv"
-	"os"
 )
+
+const vaultServiceAccountTokenPath = "/var/run/secrets/vault/token"
 
 type Config struct {
 	LogLevel          string
@@ -17,9 +22,11 @@ type Config struct {
 func GetConfig() *Config {
 	_ = godotenv.Load()
 
-	secret, err := getVaultSecrets(context.Background(), "learning-platform/local/tutors")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	secret, err := getVaultSecrets(ctx, "learning-platform/local/tutors")
 	if err != nil {
-		panic("failed get vault secrets")
+		panic(fmt.Errorf("load Tutors config: %w", err))
 	}
 
 	var cfg Config
@@ -32,9 +39,8 @@ func GetConfig() *Config {
 
 func getVaultSecrets(ctx context.Context, secretPath string) (*vault.KVSecret, error) {
 	vaultAddr := os.Getenv("VAULT_ADDR")
-	vaultToken := os.Getenv("VAULT_TOKEN")
-	if vaultAddr == "" || vaultToken == "" {
-		return nil, fmt.Errorf("vault address and token must be set")
+	if vaultAddr == "" {
+		return nil, fmt.Errorf("VAULT_ADDR must be set")
 	}
 
 	cfg := vault.DefaultConfig()
@@ -43,6 +49,31 @@ func getVaultSecrets(ctx context.Context, secretPath string) (*vault.KVSecret, e
 	client, err := vault.NewClient(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("vault client creation: %w", err)
+	}
+
+	if role := os.Getenv("VAULT_KUBERNETES_ROLE"); role != "" {
+		jwt, err := os.ReadFile(vaultServiceAccountTokenPath)
+		if err != nil {
+			return nil, fmt.Errorf("read Vault service account token: %w", err)
+		}
+		client.ClearToken()
+		login, err := client.Logical().WriteWithContext(ctx, "auth/kubernetes/login", map[string]interface{}{
+			"role": role,
+			"jwt":  strings.TrimSpace(string(jwt)),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("Vault Kubernetes login for role %q: %w", role, err)
+		}
+		if login == nil || login.Auth == nil || login.Auth.ClientToken == "" {
+			return nil, fmt.Errorf("Vault Kubernetes login returned no token for role %q", role)
+		}
+		client.SetToken(login.Auth.ClientToken)
+	} else {
+		token := os.Getenv("VAULT_TOKEN")
+		if token == "" {
+			return nil, fmt.Errorf("set VAULT_TOKEN or VAULT_KUBERNETES_ROLE")
+		}
+		client.SetToken(token)
 	}
 
 	secret, err := client.KVv2("secret").Get(ctx, secretPath)
