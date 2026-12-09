@@ -6,6 +6,7 @@ import (
 	"go.uber.org/zap"
 	"learning-platform/api-gateway/internal/config"
 	"learning-platform/api-gateway/internal/dto/authDto"
+	"learning-platform/api-gateway/internal/dto/enum"
 	"learning-platform/api-gateway/internal/utils"
 	"net/http"
 	"strconv"
@@ -69,6 +70,11 @@ func (a *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&registerReq); err != nil {
 		a.logger.Error("failed decode register body", zap.Error(err))
 		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+
+	if registerReq.Role != enum.RoleStudent && registerReq.Role != enum.RoleTutor {
+		http.Error(w, "invalid registration role", http.StatusBadRequest)
 		return
 	}
 
