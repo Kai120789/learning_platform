@@ -1,3 +1,4 @@
-export { default as MonthlyCalendar } from "./ui/MonthlyCalendar"
-export { default as WeeklyCalendar } from "./ui/WeeklyCalendar"
-export type { CalendarEvent } from "./ui/MonthlyCalendar"
+export { TimeGrid } from "./ui/TimeGrid"
+export { MonthGrid } from "./ui/MonthGrid"
+export { phaseBlock, phaseDot } from "./ui/phaseStyles"
+export type { CalendarLesson } from "./ui/types"

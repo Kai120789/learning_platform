@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Clock, Pencil, Plus, Trash2 } from "lucide-react"
 import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
@@ -22,10 +22,11 @@ import {
 import { getSubjects } from "@/entities/subject"
 import { getUserFullData } from "@/entities/user"
 import { notificationActions } from "@/features/notifications"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Badge } from "@/shared/ui/Badge"
 import { Avatar, AvatarFallback } from "@/shared/ui/Avatar"
 import { TutorOfferDialog } from "./TutorOfferDialog"
+import { useConfirm } from "@/shared/ui/confirmContext"
 import { TutorSubjectsDialog } from "./TutorSubjectsDialog"
 import { TutorAddStudentsDialog } from "./TutorAddStudentsDialog"
 
@@ -37,8 +38,9 @@ export function TutorTeachingSettings() {
     const isLoading = useAppSelector(getTutorIsTeachingLoading)
     const isStudentsLoading = useAppSelector(getTutorIsStudentsLoading)
     const allSubjects = useAppSelector(getSubjects) ?? []
+    const confirm = useConfirm()
 
-    const [selectedSubjectIds, setSelectedSubjectIds] = useState<number[]>([])
+    const selectedSubjectIds = teaching?.subjectIds ?? []
     const [subjectsDialogOpen, setSubjectsDialogOpen] = useState(false)
     const [offerDialogOpen, setOfferDialogOpen] = useState(false)
     const [studentsDialogOpen, setStudentsDialogOpen] = useState(false)
@@ -51,21 +53,12 @@ export function TutorTeachingSettings() {
         }
     }, [dispatch, userId])
 
-    useEffect(() => {
-        if (teaching) {
-            setSelectedSubjectIds(teaching.subjectIds)
-        }
-    }, [teaching])
 
-    const selectedSubjects = useMemo(
-        () => allSubjects.filter((subject) => selectedSubjectIds.includes(subject.id)),
-        [allSubjects, selectedSubjectIds],
-    )
+    const selectedSubjects = allSubjects.filter(subject => selectedSubjectIds.includes(subject.id))
 
     const onSaveSubjects = async (subjectIds: number[]) => {
         const response = await dispatch(updateTutorSubjects(subjectIds))
         if (response.meta.requestStatus === "fulfilled") {
-            setSelectedSubjectIds(subjectIds)
             dispatch(notificationActions.addNotification({
                 message: t("tutors.subjectsSaveSuccess"),
                 type: "success",
@@ -105,6 +98,8 @@ export function TutorTeachingSettings() {
     }
 
     const onDeleteOffer = async (offerId: number) => {
+        const ok = await confirm({ title: t("v2.teaching.deleteOfferTitle"), confirmText: t("common.delete"), tone: "danger" })
+        if (!ok) return
         const response = await dispatch(deleteOneTutorOffer(offerId))
         if (response.meta.requestStatus === "fulfilled") {
             dispatch(notificationActions.addNotification({
@@ -120,6 +115,13 @@ export function TutorTeachingSettings() {
     }
 
     const onDeleteStudent = async (studentId: number) => {
+        const ok = await confirm({
+            title: t("v2.teaching.deleteStudentTitle"),
+            description: t("v2.teaching.deleteStudentText"),
+            confirmText: t("v2.groups.remove"),
+            tone: "danger",
+        })
+        if (!ok) return
         const response = await dispatch(deleteOneTutorStudent(studentId))
         if (response.meta.requestStatus === "fulfilled") {
             dispatch(notificationActions.addNotification({
@@ -247,6 +249,7 @@ export function TutorTeachingSettings() {
                                                 type="button"
                                                 size="icon-sm"
                                                 variant="ghost"
+                                                aria-label={t("common.delete")}
                                                 onClick={() => onDeleteOffer(offer.id)}
                                             >
                                                 <Trash2 className="size-3.5" />
@@ -315,6 +318,7 @@ export function TutorTeachingSettings() {
                                     type="button"
                                     size="icon-sm"
                                     variant="ghost"
+                                    aria-label={t("v2.groups.remove")}
                                     onClick={() => onDeleteStudent(student.id)}
                                 >
                                     <Trash2 className="size-3.5" />
@@ -325,15 +329,15 @@ export function TutorTeachingSettings() {
                 )}
             </section>
 
-            <TutorSubjectsDialog
+            {subjectsDialogOpen && <TutorSubjectsDialog
                 isOpen={subjectsDialogOpen}
                 setIsOpen={setSubjectsDialogOpen}
                 subjects={allSubjects}
                 selectedIds={selectedSubjectIds}
                 isSaving={isLoading}
                 onSave={onSaveSubjects}
-            />
-            <TutorOfferDialog
+            />}
+            {offerDialogOpen && <TutorOfferDialog
                 isOpen={offerDialogOpen}
                 setIsOpen={(open) => {
                     setOfferDialogOpen(open)
@@ -342,7 +346,7 @@ export function TutorTeachingSettings() {
                 subjects={selectedSubjects}
                 offer={editingOffer}
                 onSubmit={onSubmitOffer}
-            />
+            />}
             <TutorAddStudentsDialog
                 isOpen={studentsDialogOpen}
                 setIsOpen={setStudentsDialogOpen}

@@ -22,3 +22,6 @@ export type {
     GetUsersWithPaginationRequest,
     GetUsersWithPaginationResponse,
 } from "./types/usersWithPagination"
+
+export { formatPersonName, formatPersonShort, personInitials } from "./hooks/usePeopleDirectory"
+export type { Person } from "./hooks/usePeopleDirectory"

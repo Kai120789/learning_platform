@@ -1,1 +1,1 @@
-export { DropdownMenuIcons } from "./ui/DropdownMenuIcons"
+export { logout } from "./api/logout"

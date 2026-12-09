@@ -8,7 +8,7 @@ import { getUsersWithPagination } from "@/entities/user"
 import type { GetUsersWithPaginationResponse } from "@/entities/user"
 import { notificationActions } from "@/features/notifications"
 import { UserRoleEnum } from "@/shared/enums/user"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { Input } from "@/shared/ui/Input"
 import { Separator } from "@/shared/ui/Separator"
@@ -39,6 +39,8 @@ export function AddUsersToGroupModal({
     const [isLoading, setIsLoading] = useState<boolean>(false)
     const [error, setError] = useState<string | null>(null)
     const [selectedIDs, setSelectedIDs] = useState<number[]>([])
+    const [submitting, setSubmitting] = useState(false)
+    const [addedCount, setAddedCount] = useState(0)
 
     useEffect(() => {
         if (!isOpen) return
@@ -108,21 +110,22 @@ export function AddUsersToGroupModal({
             setSelectedIDs([])
             setError(null)
             setIsLoading(false)
+            setAddedCount(0)
         }
     }
 
     const onClickAdd = async () => {
         const selectedUsers = candidates.filter((user) => selectedIDs.includes(user.id))
+        setSubmitting(true)
         const response = await dispatch(addUsersToGroup({
             groupID: groupID,
             users: selectedUsers,
         }))
+        setSubmitting(false)
         if (response.meta.requestStatus == "fulfilled") {
-            dispatch(notificationActions.addNotification({
-                message: t("groups.addUsersSuccess"),
-                type: "success"
-            }))
-            closeModal(false)
+            // Keep the panel open so the tutor can add more people in a row.
+            setAddedCount((count) => count + selectedUsers.length)
+            setSelectedIDs([])
         } else {
             dispatch(notificationActions.addNotification({
                 message: t("groups.addUsersError"),
@@ -178,6 +181,8 @@ export function AddUsersToGroupModal({
                 <div className="relative">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
+                        autoFocus
+                        aria-label={t("groups.searchUsers")}
                         className="pl-9"
                         placeholder={t("groups.searchUsers")}
                         value={search}
@@ -192,21 +197,23 @@ export function AddUsersToGroupModal({
                 <Separator className="my-1" />
 
                 <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">
-                        {t("groups.selectedCount", { count: selectedIDs.length })}
+                    <span className="text-sm text-muted-foreground" aria-live="polite">
+                        {addedCount > 0 && selectedIDs.length === 0
+                            ? t("v2.groups.addedCount", { count: addedCount })
+                            : t("groups.selectedCount", { count: selectedIDs.length })}
                     </span>
                     <div className="flex gap-2">
                         <Button
                             variant="outline"
                             onClick={() => closeModal(false)}
                         >
-                            {t("common.cancel")}
+                            {addedCount > 0 ? t("v2.common.done") : t("v2.common.cancel")}
                         </Button>
                         <Button
-                            disabled={selectedIDs.length === 0}
+                            disabled={selectedIDs.length === 0 || submitting}
                             onClick={onClickAdd}
                         >
-                            {t("common.add")}
+                            {selectedIDs.length > 0 ? t("v2.groups.addN", { count: selectedIDs.length }) : t("common.add")}
                         </Button>
                     </div>
                 </div>

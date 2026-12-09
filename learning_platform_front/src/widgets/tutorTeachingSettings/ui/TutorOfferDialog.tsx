@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { formatTutorSubject, type TutorOfferData } from "@/entities/tutor"
 import type { SubjectData } from "@/entities/subject"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/Field"
 import { Input } from "@/shared/ui/Input"
@@ -41,14 +41,6 @@ export function TutorOfferDialog({
     )
     const [submitting, setSubmitting] = useState(false)
 
-    useEffect(() => {
-        if (!isOpen) return
-        setTitle(offer?.title ?? "")
-        setDescription(offer?.description ?? "")
-        setSubjectId(offer?.subject.id ?? subjects[0]?.id ?? 0)
-        setPrice(offer ? String(offer.price) : "")
-        setDuration(offer?.durationMinutes != null ? String(offer.durationMinutes) : "")
-    }, [isOpen, offer, subjects])
 
     const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()

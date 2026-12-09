@@ -1,4 +1,4 @@
-import { Download, Info, MoreHorizontal, Pencil, Trash2, FolderInput, CheckSquare, UserPlus } from "lucide-react"
+import { Download, FolderInput, Info, MoreHorizontal, Pencil, Trash2, UserPlus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
     DropdownMenu,
@@ -9,98 +9,52 @@ import {
 } from "@/shared/ui/DropdownMenu"
 import { cn } from "@/shared/lib/utils"
 
-export type MaterialItemAction =
-    | "info"
-    | "download"
-    | "rename"
-    | "move"
-    | "delete"
-    | "select"
-    | "access"
+export type MaterialItemAction = "info" | "download" | "rename" | "move" | "delete" | "access"
 
 type MaterialsItemMenuProps = {
     canEdit: boolean
     isFile?: boolean
+    name: string
     onAction: (action: MaterialItemAction) => void
     className?: string
-    triggerClassName?: string
 }
 
-export function MaterialsItemMenu({
-    canEdit,
-    isFile = false,
-    onAction,
-    className,
-    triggerClassName,
-}: MaterialsItemMenuProps) {
+export function MaterialsItemMenu({ canEdit, isFile = false, name, onAction, className }: MaterialsItemMenuProps) {
     const { t } = useTranslation()
+    const item = "h-9 cursor-pointer gap-2 text-sm"
 
     return (
-        <div className={cn("shrink-0", className)} onClick={(e) => e.stopPropagation()}>
+        <div className={cn("shrink-0", className)} onClick={(event) => event.stopPropagation()}>
             <DropdownMenu modal={false}>
                 <DropdownMenuTrigger
-                    className={cn(
-                        "flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                        triggerClassName
-                    )}
+                    aria-label={t("v2.materials.actionsFor", { name })}
+                    className="flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     <MoreHorizontal className="size-4" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44 min-w-44 bg-background">
-                    <DropdownMenuItem
-                        className="cursor-pointer gap-2 text-sm"
-                        onClick={() => onAction("info")}
-                    >
-                        <Info className="size-4" />
-                        {t("materials.menu.info")}
-                    </DropdownMenuItem>
+                <DropdownMenuContent align="end" className="w-52 min-w-52 bg-background">
                     {isFile && (
-                        <DropdownMenuItem
-                            className="cursor-pointer gap-2 text-sm"
-                            onClick={() => onAction("download")}
-                        >
-                            <Download className="size-4" />
-                            {t("materials.menu.download")}
+                        <DropdownMenuItem className={item} onClick={() => onAction("download")}>
+                            <Download className="size-4" />{t("materials.menu.download")}
                         </DropdownMenuItem>
                     )}
+                    <DropdownMenuItem className={item} onClick={() => onAction("info")}>
+                        <Info className="size-4" />{t("materials.menu.info")}
+                    </DropdownMenuItem>
                     {canEdit && (
                         <>
-                            <DropdownMenuItem
-                                className="cursor-pointer gap-2 text-sm"
-                                onClick={() => onAction("access")}
-                            >
-                                <UserPlus className="size-4" />
-                                {t("materials.menu.access")}
+                            <DropdownMenuItem className={item} onClick={() => onAction("access")}>
+                                <UserPlus className="size-4" />{t("materials.menu.access")}
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                                className="cursor-pointer gap-2 text-sm"
-                                onClick={() => onAction("select")}
-                            >
-                                <CheckSquare className="size-4" />
-                                {t("materials.menu.select")}
+                            <DropdownMenuItem className={item} onClick={() => onAction("rename")}>
+                                <Pencil className="size-4" />{t("materials.menu.rename")}
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                                className="cursor-pointer gap-2 text-sm"
-                                onClick={() => onAction("rename")}
-                            >
-                                <Pencil className="size-4" />
-                                {t("materials.menu.rename")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                className="cursor-pointer gap-2 text-sm"
-                                onClick={() => onAction("move")}
-                            >
-                                <FolderInput className="size-4" />
-                                {t("materials.menu.move")}
+                            <DropdownMenuItem className={item} onClick={() => onAction("move")}>
+                                <FolderInput className="size-4" />{t("v2.materials.moveTo")}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                                variant="destructive"
-                                className="cursor-pointer gap-2 text-sm"
-                                onClick={() => onAction("delete")}
-                            >
-                                <Trash2 className="size-4" />
-                                {t("materials.menu.delete")}
+                            <DropdownMenuItem variant="destructive" className={item} onClick={() => onAction("delete")}>
+                                <Trash2 className="size-4" />{t("materials.menu.delete")}
                             </DropdownMenuItem>
                         </>
                     )}

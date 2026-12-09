@@ -4,7 +4,7 @@ import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/ho
 import { createFolder } from "@/entities/material"
 import { getUserFullData } from "@/entities/user"
 import { notificationActions } from "@/features/notifications"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/Field"
 import { Input } from "@/shared/ui/Input"

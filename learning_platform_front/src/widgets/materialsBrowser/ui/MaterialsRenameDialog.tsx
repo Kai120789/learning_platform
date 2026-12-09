@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/Field"
 import { Input } from "@/shared/ui/Input"
@@ -22,9 +22,6 @@ export function MaterialsRenameDialog({
     const { t } = useTranslation()
     const [title, setTitle] = useState(initialTitle)
 
-    useEffect(() => {
-        if (open) setTitle(initialTitle)
-    }, [open, initialTitle])
 
     const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault()

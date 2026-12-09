@@ -1,1 +1,1 @@
-export { ThemeSwitch } from "./ui/ThemeSwitch"
+export { useThemeToggle } from "./ui/ThemeSwitch"

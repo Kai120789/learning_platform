@@ -1,59 +1,120 @@
-import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
-import { getAllGroups, loadGroupsByRole } from "@/entities/group"
-import { getUserRole, useCanEdit } from "@/entities/user"
-import { Button } from "@/shared/ui/Button"
-import { Label } from "@/shared/ui/Label"
+import { useMemo, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
+import { format } from "date-fns"
+import { ru } from "date-fns/locale"
+import { CalendarClock, Plus, Search, Send, Users } from "lucide-react"
+import { getLessonStart, isLessonActive, type LessonData } from "@/entities/lesson"
+import { useCanEdit } from "@/entities/user"
+import { useGroups, useLessons, useLessonTitles } from "@/features/lessonKit"
+import { Button } from "@/shared/ui/button"
+import { Input } from "@/shared/ui/Input"
+import { NativeSelect } from "@/shared/ui/NativeSelect"
+import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
+import { AvatarStack, SubjectTag, subjectColor } from "@/shared/ui/ds"
+import { CardGridSkeleton, ErrorState, EmptyState } from "@/shared/ui/States"
 import { CreateGroupModal } from "@/widgets/createGroupModal"
-import { GroupsMenu } from "@/widgets/groupMenu"
-import { useEffect, useState } from "react"
-import { useTranslation } from "react-i18next"
-import { Plus } from "lucide-react"
+import { plural } from "@/pages/main/ui/greeting"
 
 export default function GroupsPage() {
-    const { t } = useTranslation()
-    const dispatch = useAppDispatch()
-    const groups = useAppSelector(getAllGroups)
-    const role = useAppSelector(getUserRole)
-    const isCanEdit = useCanEdit()
+    const canEdit = useCanEdit()
+    const [params, setParams] = useSearchParams()
+    const { groups, isInitialLoading, hasError, reload } = useGroups()
+    const { lessons } = useLessons()
+    const describe = useLessonTitles()
+    const [createOpen, setCreateOpen] = useState(false)
+    const query = params.get("q") ?? ""
+    const subject = params.get("subject") ?? ""
 
-    const [isOpen, setIsOpen] = useState<boolean>(false)
+    const update = (key: string, value: string) => {
+        const next = new URLSearchParams(params)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        setParams(next, { replace: true })
+    }
 
-    useEffect(() => {
-        const action = loadGroupsByRole(role)
-        if (action) {
-            dispatch(action)
-        }
-    }, [dispatch, role])
+    const nextLesson = useMemo(() => {
+        const map = new Map<number, LessonData>()
+        ;[...lessons].filter((lesson) => isLessonActive(lesson)).sort((a, b) => a.startTime.localeCompare(b.startTime)).forEach((lesson) => {
+            const id = describe(lesson).group?.id
+            if (id && !map.has(id)) map.set(id, lesson)
+        })
+        return map
+    }, [describe, lessons])
+
+    const subjects = [...new Map(groups.map((group) => [group.subject.id, group.subject.title])).entries()]
+    const filtered = groups
+        .filter((group) => !subject || String(group.subject.id) === subject)
+        .filter((group) => group.title.toLowerCase().includes(query.trim().toLowerCase()))
+    const students = new Set(groups.flatMap((group) => (group.users ?? []).map((user) => user.id))).size
 
     return (
-        <div className="py-8 lg:py-10 px-6 lg:px-20 space-y-6">
-            <div className="space-y-1">
-                <div className="flex justify-between items-center">
-                    <Label className="text-xl lg:text-2xl">
-                        {t("groups.title")}
-                    </Label>
-                    {isCanEdit && (
-                        <Button
-                            size="sm"
-                            onClick={() => setIsOpen(true)}
-                            className="rounded-full md:h-8 md:gap-1.5 md:px-2.5 md:text-sm"
-                        >
-                            <Plus className="size-3 md:size-3.5" />
-                            {t("groups.create")}
-                        </Button>
+        <PageContainer>
+            <PageHeader
+                title={canEdit ? "Ученики и группы" : "Мои группы"}
+                description={groups.length ? `${groups.length} ${plural(groups.length, "группа", "группы", "групп")} · ${students} ${plural(students, "ученик", "ученика", "учеников")}` : "Группы, в которых идут занятия"}
+                actions={canEdit ? <Button onClick={() => setCreateOpen(true)}><Plus className="size-4" />Новая группа</Button> : undefined}
+            />
+
+            {groups.length > 0 && (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="relative sm:w-80">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                        <Input type="search" className="pl-9" placeholder="Поиск по названию" aria-label="Поиск групп" value={query} onChange={(e) => update("q", e.target.value)} />
+                    </div>
+                    {subjects.length > 1 && (
+                        <NativeSelect aria-label="Предмет" containerClassName="sm:w-56" value={subject} onChange={(e) => update("subject", e.target.value)}>
+                            <option value="">Все предметы</option>
+                            {subjects.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+                        </NativeSelect>
                     )}
                 </div>
-                <Label className="text-sm lg:text-base font-normal text-primary/50">
-                    {t("groups.subtitle")}
-                </Label>
-            </div>
-            <GroupsMenu
-                groups={groups}
-            />
-            <CreateGroupModal
-                isOpen={isOpen}
-                setIsOpen={setIsOpen}
-            />
-        </div>
+            )}
+
+            {hasError ? <ErrorState onRetry={reload} /> : isInitialLoading ? (
+                <CardGridSkeleton count={4} />
+            ) : groups.length === 0 ? (
+                <EmptyState
+                    icon={<Users />}
+                    title="Групп пока нет"
+                    description={canEdit ? "Создайте первую группу и добавьте в неё учеников." : "Когда репетитор добавит вас в группу, она появится здесь."}
+                    action={canEdit ? <Button onClick={() => setCreateOpen(true)}><Plus className="size-4" />Новая группа</Button> : undefined}
+                />
+            ) : filtered.length === 0 ? (
+                <EmptyState compact title="Ничего не нашлось" action={<Button variant="outline" onClick={() => setParams({}, { replace: true })}>Сбросить фильтры</Button>} />
+            ) : (
+                <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {filtered.map((group) => {
+                        const next = nextLesson.get(group.id)
+                        const users = group.users ?? []
+                        return (
+                            <li key={group.id}>
+                                <Link to={`/groups/${group.id}`} className="group relative flex h-full flex-col gap-5 overflow-hidden rounded-xl border border-border bg-card p-5 transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-input hover:shadow-soft">
+                                    <span className="absolute inset-x-0 top-0 h-1" style={{ background: subjectColor(group.subject.id) }} aria-hidden />
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <h2 className="font-display text-[20px] leading-tight font-semibold">{group.title}</h2>
+                                            <SubjectTag id={group.subject.id} title={`${group.subject.title} · ${group.subject.type}`} size="sm" className="mt-2" />
+                                        </div>
+                                        {group.tgGroupLink && <span className="flex size-9 items-center justify-center rounded-full bg-secondary text-muted-foreground" title="Есть чат в Telegram"><Send className="size-4" aria-label="Есть чат в Telegram" /></span>}
+                                    </div>
+                                    {group.description && <p className="line-clamp-2 text-sm text-muted-foreground">{group.description}</p>}
+                                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4">
+                                        <span className="flex items-center gap-2.5 text-sm">
+                                            <AvatarStack size="xs" max={4} people={users.map((u) => ({ id: u.id, name: `${u.name} ${u.surname}` }))} />
+                                            <span className="text-muted-foreground">{users.length} уч.</span>
+                                        </span>
+                                        <span className={next ? "inline-flex items-center gap-1.5 text-[13px] font-medium" : "text-[13px] text-muted-foreground"}>
+                                            {next ? <><CalendarClock className="size-3.5 text-primary" aria-hidden /><span className="num">{format(getLessonStart(next), "EEEEEE d MMM, HH:mm", { locale: ru })}</span></> : "занятий нет"}
+                                        </span>
+                                    </div>
+                                </Link>
+                            </li>
+                        )
+                    })}
+                </ul>
+            )}
+
+            {canEdit && <CreateGroupModal isOpen={createOpen} setIsOpen={setCreateOpen} />}
+        </PageContainer>
     )
 }

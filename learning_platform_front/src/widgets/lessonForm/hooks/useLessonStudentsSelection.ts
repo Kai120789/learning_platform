@@ -24,7 +24,8 @@ export function useLessonStudentsSelection({
     seedKey = null,
 }: UseLessonStudentsSelectionOptions) {
     const dispatch = useAppDispatch()
-    const groups = useAppSelector(getAllGroups) ?? []
+    const storedGroups = useAppSelector(getAllGroups)
+    const groups = useMemo(() => storedGroups ?? [], [storedGroups])
 
     const [studentsTab, setStudentsTab] = useState<StudentsTab>("groups")
     const [selectedUsers, setSelectedUsers] = useState<ShortUserInfo[]>([])
@@ -42,11 +43,7 @@ export function useLessonStudentsSelection({
         dispatch(getGroupsByTutorId())
     }, [dispatch, isOpen])
 
-    useEffect(() => {
-        if (!isOpen) return
-        if (seedKey == null || seedUserIDs == null) return
-        if (activeSeedKey === seedKey) return
-
+    if (isOpen && seedKey != null && seedUserIDs != null && activeSeedKey !== seedKey) {
         setActiveSeedKey(seedKey)
         setStudentsTab("groups")
         setExpandedGroupIDs([])
@@ -56,30 +53,12 @@ export function useLessonStudentsSelection({
         setSearchTotal(0)
         setSearchPage(1)
         setSelectedUsers(seedUserIDs.map((id) => placeholderUser(id)))
-    }, [activeSeedKey, isOpen, seedKey, seedUserIDs])
+    }
 
-    useEffect(() => {
-        if (!isOpen || groups.length === 0 || seedKey == null) return
-
-        const usersFromGroups = new Map<number, ShortUserInfo>()
-        groups.forEach((group) => {
-            group.users?.forEach((user) => {
-                usersFromGroups.set(user.id, toShortUser(user))
-            })
-        })
-
-        setSelectedUsers((prev) => {
-            let changed = false
-            const next = prev.map((user) => {
-                const fromGroup = usersFromGroups.get(user.id)
-                if (!fromGroup) return user
-                if (user.name === fromGroup.name && user.surname === fromGroup.surname) return user
-                changed = true
-                return fromGroup
-            })
-            return changed ? next : prev
-        })
-    }, [groups, isOpen, seedKey])
+    const namedSelectedUsers = useMemo(() => {
+        const members = new Map(groups.flatMap(group => (group.users ?? []).map(user => [user.id, toShortUser(user)] as const)))
+        return selectedUsers.map(user => members.get(user.id) ?? user)
+    }, [groups, selectedUsers])
 
     useEffect(() => {
         if (!isOpen) return
@@ -211,7 +190,7 @@ export function useLessonStudentsSelection({
         groups,
         studentsTab,
         setStudentsTab,
-        selectedUsers,
+        selectedUsers: namedSelectedUsers,
         selectedUserIDs,
         expandedGroupIDs,
         search,

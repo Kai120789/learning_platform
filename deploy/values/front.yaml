@@ -1,0 +1,9 @@
+image:
+  repository: ghcr.io/kai120789/learning-platform-front
+  tag: ""
+
+service:
+  port: 8080
+  portName: http
+
+imagePullSecrets: []

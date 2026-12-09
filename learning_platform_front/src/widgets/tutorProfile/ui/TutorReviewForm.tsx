@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Pencil, Star, Trash2 } from "lucide-react"
 import { useAppDispatch } from "@/app/providers/storeProvider/hooks/hooks"
@@ -11,11 +11,12 @@ import {
     type TutorSubjectData,
 } from "@/entities/tutor"
 import { notificationActions } from "@/features/notifications"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/Field"
 import { NativeSelect } from "@/shared/ui/NativeSelect"
 import { Textarea } from "@/shared/ui/Textarea"
 import { cn } from "@/shared/lib/utils"
+import { useConfirm } from "@/shared/ui/confirmContext"
 import { TutorReviewCard } from "./TutorReviewCard"
 
 type ReviewAuthor = {
@@ -45,15 +46,8 @@ export function TutorReviewForm({
         myReview?.subjectId ?? subjects[0]?.id ?? 0,
     )
     const [submitting, setSubmitting] = useState(false)
+    const confirm = useConfirm()
 
-    useEffect(() => {
-        setText(myReview?.text ?? "")
-        setRating(myReview?.rating ?? 5)
-        setSubjectId(myReview?.subjectId ?? subjects[0]?.id ?? 0)
-        if (!myReview) {
-            setEditing(false)
-        }
-    }, [myReview, subjects])
 
     const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()
@@ -91,6 +85,12 @@ export function TutorReviewForm({
 
     const onDelete = async () => {
         if (!myReview) return
+        const ok = await confirm({
+            title: t("v2.tutors.deleteReviewTitle"),
+            confirmText: t("common.delete"),
+            tone: "danger",
+        })
+        if (!ok) return
         setSubmitting(true)
         const response = await dispatch(deleteTutorReview(myReview.id))
         setSubmitting(false)
@@ -139,6 +139,7 @@ export function TutorReviewForm({
                             size="icon-sm"
                             variant="ghost"
                             disabled={submitting}
+                            aria-label={t("tutors.editReview")}
                             onClick={() => setEditing(true)}
                         >
                             <Pencil className="size-3.5" />
@@ -148,6 +149,7 @@ export function TutorReviewForm({
                             size="icon-sm"
                             variant="ghost"
                             disabled={submitting}
+                            aria-label={t("v2.tutors.deleteReview")}
                             onClick={onDelete}
                         >
                             <Trash2 className="size-3.5" />
@@ -182,13 +184,16 @@ export function TutorReviewForm({
                 </Field>
                 <Field>
                     <FieldLabel>{t("tutors.rating")}</FieldLabel>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1" role="radiogroup" aria-label={t("tutors.rating")}>
                         {[1, 2, 3, 4, 5].map((value) => (
                             <button
                                 key={value}
                                 type="button"
+                                role="radio"
+                                aria-checked={rating === value}
+                                aria-label={t("v2.tutors.stars", { count: value })}
                                 onClick={() => setRating(value)}
-                                className="cursor-pointer rounded-md p-0.5 text-foreground"
+                                className="flex size-9 cursor-pointer items-center justify-center rounded-md text-foreground hover:bg-background"
                             >
                                 <Star
                                     className={cn(

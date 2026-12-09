@@ -71,7 +71,10 @@ export function LessonGroupsTab({
                                 aria-label={t("createLesson.selectEntireGroup")}
                                 aria-pressed={allSelected}
                             >
-                                <SelectionMark checked={allSelected} />
+                                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                    {t("v2.lessonForm.wholeGroup")}
+                                    <SelectionMark checked={allSelected} />
+                                </span>
                             </button>
                         </div>
 

@@ -1,5 +1,6 @@
 import { $api } from '@/app/providers/storeProvider/config/api';
 import { createAsyncThunk } from '@reduxjs/toolkit';
+import axios from 'axios';
 
 export const logout = createAsyncThunk(
     'logout',
@@ -11,7 +12,8 @@ export const logout = createAsyncThunk(
 
             return response.data
         } catch (error) {
-            return rejectWithValue(error.response?.data || error.message);
+            if (axios.isAxiosError(error)) return rejectWithValue(error.response?.data || error.message);
+            return rejectWithValue('unknown');
         }
     }
 )

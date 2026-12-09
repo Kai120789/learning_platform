@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react"
+import { useSearchParams } from "react-router-dom"
+import { SegmentedControl } from "@/shared/ui/SegmentedControl"
+import { CardGridSkeleton, EmptyState } from "@/shared/ui/States"
 import { useTranslation } from "react-i18next"
 import { LayoutGrid, List } from "lucide-react"
 import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
@@ -9,9 +12,8 @@ import {
     getTutors,
 } from "@/entities/tutor"
 import { getSubjects } from "@/entities/subject"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { NativeSelect } from "@/shared/ui/NativeSelect"
-import { cn } from "@/shared/lib/utils"
 import { TutorGridCard } from "./TutorGridCard"
 import { TutorListRow } from "./TutorListRow"
 
@@ -21,8 +23,11 @@ const VIEW_MODE_KEY = "tutors-view-mode"
 type TutorsViewMode = "grid" | "list"
 
 function readStoredViewMode(): TutorsViewMode {
-    if (typeof window === "undefined") return "grid"
-    return window.localStorage.getItem(VIEW_MODE_KEY) === "list" ? "list" : "grid"
+    try {
+        return window.localStorage.getItem(VIEW_MODE_KEY) === "list" ? "list" : "grid"
+    } catch {
+        return "grid"
+    }
 }
 
 export function TutorsCatalog() {
@@ -33,7 +38,16 @@ export function TutorsCatalog() {
     const isLoading = useAppSelector(getTutorIsLoading)
     const subjects = useAppSelector(getSubjects)
 
-    const [subjectId, setSubjectId] = useState<number | undefined>()
+    const [params, setParams] = useSearchParams()
+    const subjectParam = Number(params.get("subject"))
+    const subjectId = Number.isFinite(subjectParam) && subjectParam > 0 ? subjectParam : undefined
+    const setSubjectId = (value: number | undefined) => {
+        const next = new URLSearchParams(params)
+        if (value) next.set("subject", String(value))
+        else next.delete("subject")
+        setPage(1)
+        setParams(next, { replace: true })
+    }
     const [page, setPage] = useState(1)
     const [viewMode, setViewMode] = useState<TutorsViewMode>(() => readStoredViewMode())
 
@@ -43,12 +57,15 @@ export function TutorsCatalog() {
             limit: PAGE_LIMIT,
             subjectId,
         }))
-        setPage(1)
     }, [dispatch, subjectId])
 
     const onViewModeChange = (mode: TutorsViewMode) => {
         setViewMode(mode)
-        window.localStorage.setItem(VIEW_MODE_KEY, mode)
+        try {
+            window.localStorage.setItem(VIEW_MODE_KEY, mode)
+        } catch {
+            // ignore
+        }
     }
 
     const onLoadMore = () => {
@@ -64,8 +81,10 @@ export function TutorsCatalog() {
 
     return (
         <div className="space-y-4">
+            {tutorsCount > 0 && <p className="sr-only" aria-live="polite">{t("v2.tutors.found", { count: tutorsCount })}</p>}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <NativeSelect
+                    aria-label={t("common.subject")}
                     containerClassName="sm:max-w-64"
                     value={subjectId ?? ""}
                     onChange={(event) => {
@@ -80,44 +99,24 @@ export function TutorsCatalog() {
                         </option>
                     ))}
                 </NativeSelect>
-                <div className="flex w-fit self-start rounded-lg border border-border bg-secondary/60 p-0.5">
-                    <button
-                        type="button"
-                        onClick={() => onViewModeChange("list")}
-                        className={cn(
-                            "flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                            viewMode === "list"
-                                ? "bg-primary text-primary-foreground shadow-sm"
-                                : "text-secondary-foreground hover:bg-muted"
-                        )}
-                    >
-                        <List className="size-3.5" />
-                        {t("tutors.viewList")}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => onViewModeChange("grid")}
-                        className={cn(
-                            "flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                            viewMode === "grid"
-                                ? "bg-primary text-primary-foreground shadow-sm"
-                                : "text-secondary-foreground hover:bg-muted"
-                        )}
-                    >
-                        <LayoutGrid className="size-3.5" />
-                        {t("tutors.viewGrid")}
-                    </button>
-                </div>
+                <SegmentedControl<TutorsViewMode>
+                    ariaLabel={t("v2.materials.view")}
+                    value={viewMode}
+                    onChange={onViewModeChange}
+                    options={[
+                        { value: "grid", label: t("tutors.viewGrid"), icon: LayoutGrid },
+                        { value: "list", label: t("tutors.viewList"), icon: List },
+                    ]}
+                />
             </div>
 
             {isLoading && tutors.length === 0 ? (
-                <div className="py-12 text-center text-sm text-muted-foreground">
-                    {t("common.loading")}
-                </div>
+                <CardGridSkeleton />
             ) : tutors.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-border px-4 py-12 text-center text-sm text-muted-foreground">
-                    {t("tutors.empty")}
-                </div>
+                <EmptyState
+                    title={subjectId ? t("v2.tutors.nothingFound") : t("tutors.empty")}
+                    action={subjectId ? <Button variant="outline" onClick={() => setSubjectId(undefined)}>{t("v2.schedule.resetFilters")}</Button> : undefined}
+                />
             ) : viewMode === "grid" ? (
                 <div className="grid auto-rows-fr gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                     {tutors.map((tutor) => (

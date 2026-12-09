@@ -1,5 +1,5 @@
 import { configureStore, type Reducer, type ReducersMapObject } from "@reduxjs/toolkit";
-import type { StateSchema } from "./StateSchema";
+import type { ReduxStoreWithManager, StateSchema } from "./StateSchema";
 import { notificationReducer } from "@/features/notifications";
 import { createReducerManager } from "./reducerManager";
 import { $api } from "./api";
@@ -54,7 +54,7 @@ export function createReduxStore(
         }),
     });
 
-    store.reducerManager = reducerManager;
+    ;(store as unknown as ReduxStoreWithManager).reducerManager = reducerManager;
 
     interceptor($api, store)
 
@@ -63,3 +63,4 @@ export function createReduxStore(
 
 export type AppDispatch = ReturnType<typeof createReduxStore>['dispatch']
 export type AppStore = ReturnType<typeof createReduxStore>
+export type RootState = StateSchema

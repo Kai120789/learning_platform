@@ -36,3 +36,15 @@ export type {
     CreateLessonMediaItemRequest,
 } from "./types/createLesson"
 export type { UpdateLessonRequest } from "./types/updateLesson"
+export {
+    SOON_MINUTES,
+    getLessonStart,
+    getLessonEnd,
+    getLessonPhase,
+    isLessonActive,
+    formatLessonTimeRange,
+    formatLessonWhen,
+    formatLessonDate,
+} from "./lib/lessonTiming"
+export type { LessonPhase } from "./lib/lessonTiming"
+export { LessonStatusBadge } from "./ui/LessonStatusBadge"

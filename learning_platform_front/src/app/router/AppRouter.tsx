@@ -1,38 +1,38 @@
-import { Route, Routes, type RouteProps } from 'react-router-dom';
-import { routeConfig } from './routeConfig';
-import { Suspense, type JSX } from 'react';
-import { Loader } from 'lucide-react';
-import { AuthProvider } from '@/app/providers';
-import { NotificationList } from '@/features/notifications';
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-
+import { getUserRole } from "@/entities/user"
+import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
+import { UserRoleEnum } from "@/shared/enums/user"
+import { Navigate, Route, Routes, type RouteProps } from 'react-router-dom'
+import { Suspense, type JSX } from 'react'
+import { ToastContainer } from 'react-toastify'
+import 'react-toastify/dist/ReactToastify.css'
+import { routeConfig } from './routeConfig'
+import { AuthProvider } from '@/app/providers'
+import { NotificationList } from '@/features/notifications'
+import { InlineLoader } from '@/shared/ui/States'
+import { useHtmlLang } from '@/shared/lib/useHtmlLang'
 
 export type AppRoutesProps = RouteProps & {
-    authOnly?: boolean;
+    authOnly?: boolean
+    adminOnly?: boolean
     layout: JSX.Element
-};
+}
 
 export function AppRouter() {
+    const role = useAppSelector(getUserRole)
+    useHtmlLang()
+
     const render = (route: AppRoutesProps) => {
         const element = (
-            <Suspense fallback={<Loader />}>
-                <div>
-                    {route.element}
-                </div>
+            <Suspense fallback={<InlineLoader className="min-h-[50vh]" />}>
+                {route.adminOnly && role !== UserRoleEnum.ADMIN ? <Navigate to="/" replace /> : route.element}
             </Suspense>
         )
 
         return (
-            <Route element={route.layout}>
+            <Route key={route.path} element={route.layout}>
                 <Route
-                    key={route.path}
                     path={route.path}
-                    element={
-                        route.authOnly
-                            ? <AuthProvider>{element}</AuthProvider>
-                            : route.element
-                    }
+                    element={route.authOnly ? <AuthProvider>{element}</AuthProvider> : element}
                 />
             </Route>
         )
@@ -47,7 +47,6 @@ export function AppRouter() {
                 hideProgressBar={false}
                 newestOnTop
                 closeOnClick
-                rtl={false}
                 pauseOnFocusLoss
                 draggable={false}
                 pauseOnHover
@@ -56,11 +55,8 @@ export function AppRouter() {
                 closeButton
             />
             <Routes>
-                <Route>
-                    {Object.values(routeConfig).map((item) => render(item))}
-                </Route>
+                {Object.values(routeConfig).map((item) => render(item))}
             </Routes>
         </>
-
     )
 }

@@ -3,10 +3,11 @@ import type { MaterialBreadcrumb, MaterialsViewMode } from "../model/types"
 export const MATERIALS_VIEW_MODE_KEY = "materials-view-mode"
 export const MATERIALS_BREADCRUMBS_KEY = "materials-breadcrumbs"
 
-export function getMaterialFileUrl(mediaObjectId: string): string {
+export function getMaterialFileUrl(mediaObjectId: string): string | null {
     const base = import.meta.env.VITE_S3_URL ?? ""
-    if (!base) return mediaObjectId
-    return `${base}${mediaObjectId}`
+    if (/^https?:\/\//i.test(mediaObjectId)) return mediaObjectId
+    if (!base || !mediaObjectId) return null
+    return `${base.replace(/\/$/, "")}/${mediaObjectId.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/")}`
 }
 
 export function parseFolderIdParam(value: string | null): number | null {

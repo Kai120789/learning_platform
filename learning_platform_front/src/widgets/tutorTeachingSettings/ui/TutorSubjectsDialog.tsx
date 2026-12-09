@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { SubjectData } from "@/entities/subject"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Checkbox } from "@/shared/ui/Checkbox"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { Separator } from "@/shared/ui/Separator"
@@ -27,11 +27,6 @@ export function TutorSubjectsDialog({
     const { t } = useTranslation()
     const [draftIds, setDraftIds] = useState<number[]>(selectedIds)
 
-    useEffect(() => {
-        if (isOpen) {
-            setDraftIds(selectedIds)
-        }
-    }, [isOpen, selectedIds])
 
     const grouped = useMemo(() => {
         const groups = new Map<string, SubjectData[]>()

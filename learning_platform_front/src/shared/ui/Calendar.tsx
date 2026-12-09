@@ -7,7 +7,8 @@ import {
 } from "react-day-picker"
 
 import { cn } from "@/shared/lib/utils"
-import { Button, buttonVariants } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
+import { buttonVariants } from "@/shared/ui/buttonVariants"
 import { ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from "lucide-react"
 
 function Calendar({

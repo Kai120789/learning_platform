@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router-dom"
-import { ClipboardPaste, FolderPlus, LayoutGrid, List, Trash2, Upload, X } from "lucide-react"
+import { Download, FolderInput, FolderPlus, LayoutGrid, List, Search, Trash2, Upload, X } from "lucide-react"
 import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import {
     createMaterials,
@@ -11,26 +11,31 @@ import {
     deleteOneMaterial,
     getMaterialFiles,
     getMaterialFolders,
-    getMaterialIsLoading,
     loadMaterialsByFolder,
+    mimeToMediaKind,
     moveFolders,
     moveMaterials,
     renameFolder,
     renameMaterial,
     type MaterialData,
     type MaterialFolderData,
+    type MaterialMediaKind,
 } from "@/entities/material"
 import { useCanEdit } from "@/entities/user"
 import { notificationActions } from "@/features/notifications"
-import { Button } from "@/shared/ui/Button"
-import { cn } from "@/shared/lib/utils"
+import { Button } from "@/shared/ui/button"
+import { Input } from "@/shared/ui/Input"
+import { NativeSelect } from "@/shared/ui/NativeSelect"
+import { SegmentedControl } from "@/shared/ui/SegmentedControl"
+import { EmptyState, ErrorState, ListSkeleton } from "@/shared/ui/States"
+import { useConfirm } from "@/shared/ui/confirmContext"
 import type {
-    MaterialItemAction,
     MaterialBreadcrumb,
-    MaterialsMovingItem,
+    MaterialItemAction,
     MaterialsSelection,
     MaterialsTarget,
     MaterialsViewMode,
+    UploadItem,
 } from "../model/types"
 import {
     getMaterialFileUrl,
@@ -40,9 +45,9 @@ import {
     storeBreadcrumbs,
     storeViewMode,
 } from "../lib/materialsNavigation"
+import { downloadFile } from "../lib/fetchFolders"
 import { CreateFolderDialog } from "./CreateFolderDialog"
 import { MaterialsBreadcrumbs } from "./MaterialsBreadcrumbs"
-import { MaterialsDeleteDialog } from "./MaterialsDeleteDialog"
 import { MaterialsDropOverlay } from "./MaterialsDropOverlay"
 import { MaterialsEmptyDropzone } from "./MaterialsEmptyDropzone"
 import { MaterialsGridView } from "./MaterialsGridView"
@@ -50,555 +55,428 @@ import { MaterialsAccessDialog } from "./MaterialsAccessDialog"
 import { MaterialsInfoDialog } from "./MaterialsInfoDialog"
 import { MaterialsListView } from "./MaterialsListView"
 import { MaterialsRenameDialog } from "./MaterialsRenameDialog"
+import { MoveToDialog } from "./MoveToDialog"
+import { UploadPanel } from "./UploadPanel"
+
+type SortKey = "name" | "size" | "type"
+type KindFilter = "" | MaterialMediaKind
+
+const emptySelection = (): MaterialsSelection => ({ folders: new Set(), materials: new Set() })
 
 export function MaterialsBrowser() {
     const { t } = useTranslation()
     const dispatch = useAppDispatch()
+    const confirm = useConfirm()
     const [searchParams, setSearchParams] = useSearchParams()
     const folders = useAppSelector(getMaterialFolders)
     const files = useAppSelector(getMaterialFiles)
-    const isLoading = useAppSelector(getMaterialIsLoading)
     const canEdit = useCanEdit()
 
-    const currentFolderId = useMemo(
-        () => parseFolderIdParam(searchParams.get("folder")),
-        [searchParams],
-    )
+    const currentFolderId = useMemo(() => parseFolderIdParam(searchParams.get("folder")), [searchParams])
+    const query = searchParams.get("q") ?? ""
+    const kind = (searchParams.get("type") ?? "") as KindFilter
+    const sort = (searchParams.get("sort") ?? "name") as SortKey
 
-    const [breadcrumbs, setBreadcrumbs] = useState<MaterialBreadcrumb[]>(() => (
-        readStoredBreadcrumbs(parseFolderIdParam(new URLSearchParams(window.location.search).get("folder")))
-    ))
+    const [breadcrumbs, setBreadcrumbs] = useState<MaterialBreadcrumb[]>(() => readStoredBreadcrumbs(currentFolderId))
     const [viewMode, setViewMode] = useState<MaterialsViewMode>(() => readStoredViewMode())
+    const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
     const [createFolderOpen, setCreateFolderOpen] = useState(false)
     const [isDragging, setIsDragging] = useState(false)
-    const [movingItem, setMovingItem] = useState<MaterialsMovingItem | null>(null)
     const [infoTarget, setInfoTarget] = useState<MaterialsTarget | null>(null)
     const [accessTarget, setAccessTarget] = useState<MaterialsTarget | null>(null)
     const [renameTarget, setRenameTarget] = useState<MaterialsTarget | null>(null)
-    const [deleteNames, setDeleteNames] = useState<string[]>([])
-    const [deleteTargets, setDeleteTargets] = useState<MaterialsTarget[]>([])
-    const [selectionMode, setSelectionMode] = useState(false)
-    const [selection, setSelection] = useState<MaterialsSelection>({
-        folders: new Set(),
-        materials: new Set(),
-    })
+    const [moveTargets, setMoveTargets] = useState<MaterialsTarget[] | null>(null)
+    const [selection, setSelection] = useState<MaterialsSelection>(emptySelection)
+    const [uploads, setUploads] = useState<UploadItem[]>([])
     const fileInputRef = useRef<HTMLInputElement>(null)
     const dragDepth = useRef(0)
 
-    const clearSelection = () => {
-        setSelectionMode(false)
-        setSelection({ folders: new Set(), materials: new Set() })
+    const load = useCallback(async () => {
+        setLoadState("loading")
+        const response = await dispatch(loadMaterialsByFolder(currentFolderId))
+        setLoadState(response.meta.requestStatus === "fulfilled" ? "ready" : "error")
+    }, [currentFolderId, dispatch])
+
+    // Reset per-folder UI state while rendering (React's recommended pattern instead of an effect).
+    const [shownFolderId, setShownFolderId] = useState(currentFolderId)
+    if (shownFolderId !== currentFolderId) {
+        setShownFolderId(currentFolderId)
+        setBreadcrumbs(readStoredBreadcrumbs(currentFolderId))
+        setSelection(emptySelection())
+        setLoadState("loading")
     }
 
     useEffect(() => {
-        dispatch(loadMaterialsByFolder(currentFolderId))
-    }, [dispatch, currentFolderId])
+        let cancelled = false
+        dispatch(loadMaterialsByFolder(currentFolderId)).then((response) => {
+            if (!cancelled) setLoadState(response.meta.requestStatus === "fulfilled" ? "ready" : "error")
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [currentFolderId, dispatch])
 
-    useEffect(() => {
-        storeViewMode(viewMode)
-    }, [viewMode])
+    const updateParam = (key: string, value: string) => {
+        const next = new URLSearchParams(searchParams)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        setSearchParams(next, { replace: true })
+    }
 
-    useEffect(() => {
-        const stored = readStoredBreadcrumbs(currentFolderId)
-        setBreadcrumbs(stored)
-        clearSelection()
-    }, [currentFolderId])
-
-    const navigateToFolder = (
-        folderId: number | null,
-        nextBreadcrumbs: MaterialBreadcrumb[],
-        replace = false,
-    ) => {
+    const navigateToFolder = (folderId: number | null, nextBreadcrumbs: MaterialBreadcrumb[]) => {
         setBreadcrumbs(nextBreadcrumbs)
         storeBreadcrumbs(nextBreadcrumbs)
-
         const params = new URLSearchParams()
-        if (folderId != null) {
-            params.set("folder", String(folderId))
-        }
-        setSearchParams(params, { replace })
+        if (folderId != null) params.set("folder", String(folderId))
+        setSearchParams(params)
     }
 
-    const isEmpty = !isLoading && folders.length === 0 && files.length === 0
+    const visibleFolders = useMemo(() => {
+        const q = query.trim().toLowerCase()
+        if (kind) return []
+        return folders
+            .filter((folder) => folder.title.toLowerCase().includes(q))
+            .sort((a, b) => a.title.localeCompare(b.title))
+    }, [folders, kind, query])
 
-    const openFolder = (folder: MaterialFolderData) => {
-        navigateToFolder(folder.id, [...breadcrumbs, { id: folder.id, title: folder.title }])
-    }
+    const visibleFiles = useMemo(() => {
+        const q = query.trim().toLowerCase()
+        return files
+            .filter((file) => file.title.toLowerCase().includes(q))
+            .filter((file) => !kind || mimeToMediaKind(file.mimeType) === kind)
+            .sort((a, b) => {
+                if (sort === "size") return b.size - a.size
+                if (sort === "type") return a.mimeType.localeCompare(b.mimeType) || a.title.localeCompare(b.title)
+                return a.title.localeCompare(b.title)
+            })
+    }, [files, kind, query, sort])
 
-    const goToBreadcrumb = (folderId: number | null, index: number) => {
-        navigateToFolder(
-            folderId,
-            index < 0 ? [] : breadcrumbs.slice(0, index + 1),
-        )
-    }
+    const selectedCount = selection.folders.size + selection.materials.size
+    const filtersActive = Boolean(query || kind)
 
-    const openFile = (file: MaterialData) => {
-        window.open(getMaterialFileUrl(file.mediaObjectId), "_blank", "noreferrer")
-    }
+    // ---------- upload ----------
+    const runUpload = useCallback(async (item: UploadItem) => {
+        setUploads((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, status: "uploading" } : entry)))
+        const response = await dispatch(createMaterials({ folderID: item.folderId ?? 0, files: [item.file] }))
+        const ok = response.meta.requestStatus === "fulfilled"
+        setUploads((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, status: ok ? "done" : "error" } : entry)))
+    }, [dispatch])
 
     const uploadFiles = async (selected: File[]) => {
         if (selected.length === 0) return
-
-        const response = await dispatch(createMaterials({
-            folderID: currentFolderId ?? 0,
-            files: selected,
+        const batch: UploadItem[] = selected.map((file, index) => ({
+            id: `${Date.now()}-${index}-${file.name}`,
+            file,
+            folderId: currentFolderId,
+            status: "queued",
         }))
-
-        if (response.meta.requestStatus === "fulfilled") {
-            dispatch(notificationActions.addNotification({
-                message: t("materials.uploadSuccess"),
-                type: "success",
-            }))
-        } else {
-            dispatch(notificationActions.addNotification({
-                message: t("materials.uploadError"),
-                type: "error",
-            }))
+        setUploads((prev) => [...prev.filter((item) => item.status !== "done"), ...batch])
+        for (const item of batch) {
+            await runUpload(item)
         }
     }
 
-    const onUploadClick = () => {
-        fileInputRef.current?.click()
-    }
-
-    const onFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const selected = Array.from(e.target.files ?? [])
-        e.target.value = ""
+    const onFilesSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const selected = Array.from(event.target.files ?? [])
+        event.target.value = ""
         await uploadFiles(selected)
     }
 
-    const onDragEnter = (e: React.DragEvent) => {
-        if (!canEdit) return
-        e.preventDefault()
-        e.stopPropagation()
+    const onDragEnter = (event: React.DragEvent) => {
+        if (!canEdit || !event.dataTransfer.types.includes("Files")) return
+        event.preventDefault()
         dragDepth.current += 1
-        if (e.dataTransfer.types.includes("Files")) {
-            setIsDragging(true)
-        }
+        setIsDragging(true)
     }
-
-    const onDragLeave = (e: React.DragEvent) => {
+    const onDragLeave = (event: React.DragEvent) => {
         if (!canEdit) return
-        e.preventDefault()
-        e.stopPropagation()
+        event.preventDefault()
         dragDepth.current -= 1
         if (dragDepth.current <= 0) {
             dragDepth.current = 0
             setIsDragging(false)
         }
     }
-
-    const onDragOver = (e: React.DragEvent) => {
+    const onDragOver = (event: React.DragEvent) => {
         if (!canEdit) return
-        e.preventDefault()
-        e.stopPropagation()
-        e.dataTransfer.dropEffect = "copy"
+        event.preventDefault()
+        event.dataTransfer.dropEffect = "copy"
     }
-
-    const onDrop = async (e: React.DragEvent) => {
+    const onDrop = async (event: React.DragEvent) => {
         if (!canEdit) return
-        e.preventDefault()
-        e.stopPropagation()
+        event.preventDefault()
         dragDepth.current = 0
         setIsDragging(false)
-        await uploadFiles(Array.from(e.dataTransfer.files))
+        await uploadFiles(Array.from(event.dataTransfer.files))
     }
 
+    // ---------- selection ----------
     const onToggleSelect = (target: MaterialsTarget) => {
         setSelection((prev) => {
-            const folders = new Set(prev.folders)
-            const materials = new Set(prev.materials)
-            if (target.kind === "folder") {
-                if (folders.has(target.folder.id)) folders.delete(target.folder.id)
-                else folders.add(target.folder.id)
-            } else {
-                if (materials.has(target.file.id)) materials.delete(target.file.id)
-                else materials.add(target.file.id)
-            }
-            return { folders, materials }
+            const next = { folders: new Set(prev.folders), materials: new Set(prev.materials) }
+            const set = target.kind === "folder" ? next.folders : next.materials
+            const id = target.kind === "folder" ? target.folder.id : target.file.id
+            if (set.has(id)) set.delete(id)
+            else set.add(id)
+            return next
         })
     }
 
-    const selectedCount = selection.folders.size + selection.materials.size
-
-    const onItemAction = async (target: MaterialsTarget, action: MaterialItemAction) => {
-        if (action === "info") {
-            setInfoTarget(target)
-            return
-        }
-        if (action === "download") {
-            if (target.kind !== "material") return
-            console.log("скачивание...", target.file.title, target.file.mediaObjectId)
-            return
-        }
-        if (action === "access") {
-            setAccessTarget(target)
-            return
-        }
-        if (action === "select") {
-            setSelectionMode(true)
-            onToggleSelect(target)
-            return
-        }
-        if (action === "rename") {
-            setRenameTarget(target)
-            return
-        }
-        if (action === "move") {
-            setMovingItem(target)
-            return
-        }
-        if (action === "delete") {
-            setDeleteTargets([target])
-            setDeleteNames([
-                target.kind === "folder" ? target.folder.title : target.file.title,
-            ])
-        }
+    const onToggleAll = () => {
+        const total = visibleFolders.length + visibleFiles.length
+        setSelection(selectedCount === total
+            ? emptySelection()
+            : { folders: new Set(visibleFolders.map((f) => f.id)), materials: new Set(visibleFiles.map((f) => f.id)) })
     }
 
-    const onDeleteSelectedClick = () => {
-        if (selectedCount === 0) return
+    const selectedTargets = (): MaterialsTarget[] => [
+        ...folders.filter((folder) => selection.folders.has(folder.id)).map((folder) => ({ kind: "folder" as const, folder })),
+        ...files.filter((file) => selection.materials.has(file.id)).map((file) => ({ kind: "material" as const, file })),
+    ]
 
-        const targets: MaterialsTarget[] = []
-        const names: string[] = []
-
-        folders.forEach((folder) => {
-            if (selection.folders.has(folder.id)) {
-                targets.push({ kind: "folder", folder })
-                names.push(folder.title)
-            }
-        })
-        files.forEach((file) => {
-            if (selection.materials.has(file.id)) {
-                targets.push({ kind: "material", file })
-                names.push(file.title)
-            }
-        })
-
-        setDeleteTargets(targets)
-        setDeleteNames(names)
+    // ---------- actions ----------
+    const fileUrl = (file: MaterialData) => {
+        const url = getMaterialFileUrl(file.mediaObjectId)
+        if (!url) dispatch(notificationActions.addNotification({ type: "error", message: t("v2.materials.missingLink") }))
+        return url
+    }
+    const download = (file: MaterialData) => {
+        const url = fileUrl(file)
+        if (url) downloadFile(url, file.title)
     }
 
-    const onDeleteConfirm = async () => {
-        if (deleteTargets.length === 0) return
+    const deleteTargets = async (targets: MaterialsTarget[]) => {
+        const folderTargets = targets.filter((item): item is { kind: "folder"; folder: MaterialFolderData } => item.kind === "folder")
+        const fileTargets = targets.filter((item): item is { kind: "material"; file: MaterialData } => item.kind === "material")
+        const single = targets.length === 1
+            ? (targets[0].kind === "folder" ? targets[0].folder.title : targets[0].file.title)
+            : null
 
-        const folderIds = deleteTargets
-            .filter((item) => item.kind === "folder")
-            .map((item) => item.folder.id)
-        const materialIds = deleteTargets
-            .filter((item) => item.kind === "material")
-            .map((item) => item.file.id)
+        const ok = await confirm({
+            title: single
+                ? (folderTargets.length ? t("v2.materials.deleteFolderTitle", { name: single }) : t("v2.materials.deleteFileTitle", { name: single }))
+                : t("v2.materials.deleteManyTitle", { count: targets.length }),
+            description: folderTargets.length ? t("v2.materials.deleteFolderText") : t("v2.materials.deleteFileText"),
+            confirmText: single ? t("materials.menu.delete") : t("v2.materials.deleteMany", { count: targets.length }),
+            tone: "danger",
+        })
+        if (!ok) return
 
+        const folderIds = folderTargets.map((item) => item.folder.id)
+        const materialIds = fileTargets.map((item) => item.file.id)
         const results = await Promise.all([
-            folderIds.length === 1
-                ? dispatch(deleteOneFolder(folderIds[0]))
-                : folderIds.length > 1
-                    ? dispatch(deleteFolders(folderIds))
-                    : null,
-            materialIds.length === 1
-                ? dispatch(deleteOneMaterial(materialIds[0]))
-                : materialIds.length > 1
-                    ? dispatch(deleteMaterials(materialIds))
-                    : null,
+            folderIds.length === 1 ? dispatch(deleteOneFolder(folderIds[0])) : folderIds.length > 1 ? dispatch(deleteFolders(folderIds)) : null,
+            materialIds.length === 1 ? dispatch(deleteOneMaterial(materialIds[0])) : materialIds.length > 1 ? dispatch(deleteMaterials(materialIds)) : null,
         ])
+        const failed = results.some((result) => result != null && result.meta.requestStatus !== "fulfilled")
+        setSelection(emptySelection())
+        dispatch(notificationActions.addNotification({
+            message: t(failed ? "materials.deleteError" : "materials.deleteSuccess"),
+            type: failed ? "error" : "success",
+        }))
+    }
 
-        const failed = results.some(
-            (result) => result != null && result.meta.requestStatus !== "fulfilled",
-        )
+    const moveTo = async (targetFolderId: number | null) => {
+        const targets = moveTargets ?? []
+        const folderIds = targets.filter((item) => item.kind === "folder").map((item) => (item as { folder: MaterialFolderData }).folder.id)
+        const materialIds = targets.filter((item) => item.kind === "material").map((item) => (item as { file: MaterialData }).file.id)
+        const results = await Promise.all([
+            folderIds.length ? dispatch(moveFolders({ folder_ids: folderIds, parent_folder_id: targetFolderId })) : null,
+            materialIds.length ? dispatch(moveMaterials({ material_ids: materialIds, folder_id: targetFolderId })) : null,
+        ])
+        const failed = results.some((result) => result != null && result.meta.requestStatus !== "fulfilled")
+        dispatch(notificationActions.addNotification({
+            message: t(failed ? "materials.moveError" : "materials.moveSuccess"),
+            type: failed ? "error" : "success",
+        }))
+        if (!failed) setSelection(emptySelection())
+        return !failed
+    }
 
-        if (!failed) {
-            if (
-                movingItem
-                && (
-                    (movingItem.kind === "folder" && folderIds.includes(movingItem.folder.id))
-                    || (movingItem.kind === "material" && materialIds.includes(movingItem.file.id))
-                )
-            ) {
-                setMovingItem(null)
-            }
-            setDeleteTargets([])
-            setDeleteNames([])
-            clearSelection()
-            dispatch(notificationActions.addNotification({
-                message: t("materials.deleteSuccess"),
-                type: "success",
-            }))
-        } else {
-            dispatch(notificationActions.addNotification({
-                message: t("materials.deleteError"),
-                type: "error",
-            }))
-        }
+    const onItemAction = (target: MaterialsTarget, action: MaterialItemAction) => {
+        if (action === "info") setInfoTarget(target)
+        if (action === "download" && target.kind === "material") download(target.file)
+        if (action === "access") setAccessTarget(target)
+        if (action === "rename") setRenameTarget(target)
+        if (action === "move") setMoveTargets([target])
+        if (action === "delete") void deleteTargets([target])
     }
 
     const onRenameSubmit = async (title: string) => {
         if (!renameTarget) return
-
         const response = renameTarget.kind === "folder"
             ? await dispatch(renameFolder({ folderID: renameTarget.folder.id, title }))
             : await dispatch(renameMaterial({ materialID: renameTarget.file.id, title }))
-
-        if (response.meta.requestStatus === "fulfilled") {
-            if (movingItem?.kind === "folder" && renameTarget.kind === "folder" && movingItem.folder.id === renameTarget.folder.id) {
-                setMovingItem({ kind: "folder", folder: { ...movingItem.folder, title } })
-            }
-            if (movingItem?.kind === "material" && renameTarget.kind === "material" && movingItem.file.id === renameTarget.file.id) {
-                setMovingItem({ kind: "material", file: { ...movingItem.file, title } })
-            }
-            if (renameTarget.kind === "folder") {
-                const nextBreadcrumbs = breadcrumbs.map((crumb) => (
-                    crumb.id === renameTarget.folder.id ? { ...crumb, title } : crumb
-                ))
-                navigateToFolder(currentFolderId, nextBreadcrumbs, true)
-            }
-            setRenameTarget(null)
-            dispatch(notificationActions.addNotification({
-                message: t("materials.renameSuccess"),
-                type: "success",
-            }))
-        } else {
-            dispatch(notificationActions.addNotification({
-                message: t("materials.renameError"),
-                type: "error",
-            }))
-        }
+        const ok = response.meta.requestStatus === "fulfilled"
+        if (ok) setRenameTarget(null)
+        dispatch(notificationActions.addNotification({ message: t(ok ? "materials.renameSuccess" : "materials.renameError"), type: ok ? "success" : "error" }))
     }
 
-    const onPaste = async () => {
-        if (!movingItem) return
-
-        const response = movingItem.kind === "folder"
-            ? await dispatch(moveFolders({
-                folder_ids: [movingItem.folder.id],
-                parent_folder_id: currentFolderId,
-            }))
-            : await dispatch(moveMaterials({
-                material_ids: [movingItem.file.id],
-                folder_id: currentFolderId,
-            }))
-
-        if (response.meta.requestStatus === "fulfilled") {
-            setMovingItem(null)
-            await dispatch(loadMaterialsByFolder(currentFolderId))
-            dispatch(notificationActions.addNotification({
-                message: t("materials.moveSuccess"),
-                type: "success",
-            }))
-        } else {
-            dispatch(notificationActions.addNotification({
-                message: t("materials.moveError"),
-                type: "error",
-            }))
-        }
+    const isEmptyFolder = loadState === "ready" && folders.length === 0 && files.length === 0
+    const viewProps = {
+        folders: visibleFolders,
+        files: visibleFiles,
+        canEdit,
+        selection,
+        selectionActive: selectedCount > 0,
+        onOpenFolder: (folder: MaterialFolderData) => navigateToFolder(folder.id, [...breadcrumbs, { id: folder.id, title: folder.title }]),
+        onOpenFile: (file: MaterialData) => {
+            const url = fileUrl(file)
+            if (url) window.open(url, "_blank", "noreferrer")
+        },
+        onToggleSelect,
+        onToggleAll,
+        onItemAction,
     }
 
-    const renameInitialTitle = renameTarget?.kind === "folder"
-        ? renameTarget.folder.title
-        : renameTarget?.file.title ?? ""
+    const moveLabel = moveTargets
+        ? moveTargets.length === 1
+            ? (moveTargets[0].kind === "folder" ? moveTargets[0].folder.title : moveTargets[0].file.title)
+            : t("v2.materials.itemsCount", { count: moveTargets.length })
+        : ""
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center justify-between">
+        <div className="space-y-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                 <MaterialsBreadcrumbs
                     breadcrumbs={breadcrumbs}
                     currentFolderId={currentFolderId}
-                    onNavigate={goToBreadcrumb}
+                    onNavigate={(folderId, index) => navigateToFolder(folderId, index < 0 ? [] : breadcrumbs.slice(0, index + 1))}
                 />
-                <div className="flex flex-wrap items-center gap-2">
-                    {canEdit && selectionMode && (
-                        <>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="destructive"
-                                disabled={selectedCount === 0}
-                                onClick={onDeleteSelectedClick}
-                            >
-                                <Trash2 className="size-3.5" />
-                                {t("materials.deleteSelected", { count: selectedCount })}
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={clearSelection}
-                            >
-                                <X className="size-3.5" />
-                                {t("materials.cancelMove")}
-                            </Button>
-                        </>
-                    )}
-                    {canEdit && movingItem && !selectionMode && (
-                        <>
-                            <Button type="button" size="sm" onClick={onPaste}>
-                                <ClipboardPaste className="size-3.5" />
-                                {t("materials.paste")}
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setMovingItem(null)}
-                            >
-                                <X className="size-3.5" />
-                                {t("materials.cancelMove")}
-                            </Button>
-                        </>
-                    )}
-                    {canEdit && !selectionMode && (
-                        <>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setCreateFolderOpen(true)}
-                            >
-                                <FolderPlus className="size-3.5" />
-                                {t("materials.createFolder")}
-                            </Button>
-                            <Button type="button" size="sm" onClick={onUploadClick}>
-                                <Upload className="size-3.5" />
-                                {t("materials.upload")}
-                            </Button>
-                            <input
-                                ref={fileInputRef}
-                                type="file"
-                                multiple
-                                className="hidden"
-                                onChange={onFilesSelected}
-                            />
-                        </>
-                    )}
-                    <div className="flex rounded-lg border border-border p-0.5 bg-secondary/60">
-                        <button
-                            type="button"
-                            onClick={() => setViewMode("list")}
-                            className={cn(
-                                "flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                                viewMode === "list"
-                                    ? "bg-primary text-primary-foreground shadow-sm"
-                                    : "text-secondary-foreground hover:bg-muted"
-                            )}
-                        >
-                            <List className="size-3.5" />
-                            {t("materials.viewList")}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setViewMode("grid")}
-                            className={cn(
-                                "flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                                viewMode === "grid"
-                                    ? "bg-primary text-primary-foreground shadow-sm"
-                                    : "text-secondary-foreground hover:bg-muted"
-                            )}
-                        >
-                            <LayoutGrid className="size-3.5" />
-                            {t("materials.viewGrid")}
-                        </button>
+                {canEdit && (
+                    <div className="flex flex-wrap gap-2 lg:ml-auto">
+                        <Button variant="outline" onClick={() => setCreateFolderOpen(true)}>
+                            <FolderPlus className="size-4" />{t("materials.createFolder")}
+                        </Button>
+                        <Button onClick={() => fileInputRef.current?.click()}>
+                            <Upload className="size-4" />{t("materials.upload")}
+                        </Button>
+                        <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFilesSelected} tabIndex={-1} aria-hidden />
                     </div>
-                </div>
+                )}
             </div>
 
-            <div
-                className="relative min-h-56"
-                onDragEnter={onDragEnter}
-                onDragLeave={onDragLeave}
-                onDragOver={onDragOver}
-                onDrop={onDrop}
-            >
-                <div
-                    className={cn(
-                        "min-h-56 transition-opacity duration-200",
-                        isDragging ? "opacity-0" : "opacity-100"
-                    )}
-                >
-                    {isLoading ? (
-                        <div className="flex min-h-56 items-center justify-center rounded-xl border border-dashed text-muted-foreground">
-                            {t("materials.loading")}
-                        </div>
-                    ) : isEmpty ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="relative sm:w-64">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <Input
+                        type="search"
+                        className="pl-9"
+                        placeholder={t("v2.materials.search")}
+                        aria-label={t("v2.materials.search")}
+                        value={query}
+                        onChange={(event) => updateParam("q", event.target.value)}
+                    />
+                </div>
+                <NativeSelect aria-label={t("materials.type")} containerClassName="sm:w-40" value={kind} onChange={(event) => updateParam("type", event.target.value)}>
+                    <option value="">{t("v2.materials.allTypes")}</option>
+                    <option value="DOCUMENT">{t("mediaType.DOCUMENT")}</option>
+                    <option value="IMAGE">{t("mediaType.IMAGE")}</option>
+                    <option value="VIDEO">{t("mediaType.VIDEO")}</option>
+                </NativeSelect>
+                <NativeSelect aria-label={t("v2.materials.sort")} containerClassName="sm:w-44" value={sort} onChange={(event) => updateParam("sort", event.target.value === "name" ? "" : event.target.value)}>
+                    <option value="name">{t("v2.materials.sortName")}</option>
+                    <option value="size">{t("v2.materials.sortSize")}</option>
+                    <option value="type">{t("v2.materials.sortType")}</option>
+                </NativeSelect>
+                <SegmentedControl<MaterialsViewMode>
+                    className="sm:ml-auto"
+                    ariaLabel={t("v2.materials.view")}
+                    value={viewMode}
+                    onChange={(mode) => {
+                        setViewMode(mode)
+                        storeViewMode(mode)
+                    }}
+                    options={[
+                        { value: "list", label: t("materials.viewList"), icon: List },
+                        { value: "grid", label: t("materials.viewGrid"), icon: LayoutGrid },
+                    ]}
+                />
+            </div>
+
+            <div className="relative min-h-56" onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={onDragOver} onDrop={onDrop}>
+                <div className={isDragging ? "opacity-0" : "opacity-100"}>
+                    {loadState === "loading" && folders.length === 0 && files.length === 0 ? (
+                        <ListSkeleton rows={5} />
+                    ) : loadState === "error" ? (
+                        <ErrorState onRetry={load} />
+                    ) : isEmptyFolder ? (
                         <MaterialsEmptyDropzone canUpload={canEdit} />
+                    ) : visibleFolders.length + visibleFiles.length === 0 ? (
+                        <EmptyState
+                            compact
+                            title={t("v2.materials.nothingFound")}
+                            action={filtersActive ? <Button variant="outline" onClick={() => setSearchParams(currentFolderId ? { folder: String(currentFolderId) } : {}, { replace: true })}>{t("v2.schedule.resetFilters")}</Button> : undefined}
+                        />
+                    ) : viewMode === "list" ? (
+                        <MaterialsListView {...viewProps} />
                     ) : (
-                        <div className="min-h-56">
-                            {viewMode === "list" ? (
-                                <MaterialsListView
-                                    folders={folders}
-                                    files={files}
-                                    canEdit={canEdit}
-                                    selectionMode={selectionMode}
-                                    selection={selection}
-                                    movingItem={movingItem}
-                                    onOpenFolder={openFolder}
-                                    onOpenFile={openFile}
-                                    onToggleSelect={onToggleSelect}
-                                    onItemAction={onItemAction}
-                                />
-                            ) : (
-                                <MaterialsGridView
-                                    folders={folders}
-                                    files={files}
-                                    canEdit={canEdit}
-                                    selectionMode={selectionMode}
-                                    selection={selection}
-                                    movingItem={movingItem}
-                                    onOpenFolder={openFolder}
-                                    onOpenFile={openFile}
-                                    onToggleSelect={onToggleSelect}
-                                    onItemAction={onItemAction}
-                                />
-                            )}
-                        </div>
+                        <MaterialsGridView {...viewProps} />
                     )}
                 </div>
-
                 {canEdit && <MaterialsDropOverlay visible={isDragging} />}
             </div>
 
-            {canEdit && (
-                <CreateFolderDialog
-                    open={createFolderOpen}
-                    onOpenChange={setCreateFolderOpen}
-                    parentFolderId={currentFolderId}
-                />
+            {selectedCount > 0 && (
+                <div
+                    role="toolbar"
+                    aria-label={t("v2.materials.bulkActions")}
+                    className="fixed bottom-4 left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-1 rounded-xl bg-foreground px-2 py-1.5 text-background shadow-xl"
+                >
+                    <span className="px-2 text-sm font-semibold">{t("v2.common.selectedN", { count: selectedCount })}</span>
+                    <Button variant="ghost" className="text-background hover:bg-background/15 hover:text-background" onClick={() => setMoveTargets(selectedTargets())}>
+                        <FolderInput className="size-4" />{t("v2.materials.move")}
+                    </Button>
+                    {selection.folders.size === 0 && (
+                        <Button
+                            variant="ghost"
+                            className="text-background hover:bg-background/15 hover:text-background"
+                            onClick={() => files.filter((file) => selection.materials.has(file.id)).forEach(download)}
+                        >
+                            <Download className="size-4" />{t("materials.menu.download")}
+                        </Button>
+                    )}
+                    <Button variant="ghost" className="text-red-300 hover:bg-background/15 hover:text-red-200" onClick={() => void deleteTargets(selectedTargets())}>
+                        <Trash2 className="size-4" />{t("materials.menu.delete")}
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-background hover:bg-background/15 hover:text-background"
+                        onClick={() => setSelection(emptySelection())}
+                        aria-label={t("v2.common.clearSelection")}
+                    >
+                        <X className="size-4" />
+                    </Button>
+                </div>
             )}
 
-            <MaterialsInfoDialog
-                open={infoTarget != null}
-                onOpenChange={(open) => {
-                    if (!open) setInfoTarget(null)
+            <UploadPanel
+                items={uploads}
+                onRetry={(id) => {
+                    const item = uploads.find((entry) => entry.id === id)
+                    if (item) void runUpload(item)
                 }}
-                target={infoTarget}
+                onClear={() => setUploads([])}
             />
 
-            <MaterialsAccessDialog
-                open={accessTarget != null}
-                onOpenChange={(open) => {
-                    if (!open) setAccessTarget(null)
-                }}
-                target={accessTarget}
-            />
-
-            <MaterialsRenameDialog
-                open={renameTarget != null}
-                onOpenChange={(open) => {
-                    if (!open) setRenameTarget(null)
-                }}
-                initialTitle={renameInitialTitle}
+            {canEdit && <CreateFolderDialog open={createFolderOpen} onOpenChange={setCreateFolderOpen} parentFolderId={currentFolderId} />}
+            <MaterialsInfoDialog open={infoTarget != null} onOpenChange={(open) => { if (!open) setInfoTarget(null) }} target={infoTarget} />
+            <MaterialsAccessDialog open={accessTarget != null} onOpenChange={(open) => { if (!open) setAccessTarget(null) }} target={accessTarget} />
+            {renameTarget && <MaterialsRenameDialog
+                open
+                onOpenChange={(open) => { if (!open) setRenameTarget(null) }}
+                initialTitle={renameTarget?.kind === "folder" ? renameTarget.folder.title : renameTarget?.file.title ?? ""}
                 onSubmit={onRenameSubmit}
-            />
-
-            <MaterialsDeleteDialog
-                open={deleteNames.length > 0}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setDeleteNames([])
-                        setDeleteTargets([])
-                    }
-                }}
-                names={deleteNames}
-                onConfirm={onDeleteConfirm}
-            />
+            />}
+            {moveTargets !== null && <MoveToDialog
+                open
+                onOpenChange={(open) => { if (!open) setMoveTargets(null) }}
+                itemsLabel={moveLabel}
+                currentFolderId={currentFolderId}
+                excludedFolderIds={(moveTargets ?? []).filter((item) => item.kind === "folder").map((item) => (item as { folder: MaterialFolderData }).folder.id)}
+                onConfirm={moveTo}
+            />}
         </div>
     )
 }

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next"
 import { Search } from "lucide-react"
 import type { GroupUser, ShortUserInfo } from "@/entities/group"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { CandidateUserRow } from "@/widgets/addUsersToGroupModal"
 

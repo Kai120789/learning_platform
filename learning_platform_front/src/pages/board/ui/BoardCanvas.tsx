@@ -1,5 +1,5 @@
 import type { BoardItem, BoardPoint } from "@/entities/board"
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useCallback, useLayoutEffect, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import {
     appendInk,
     axisDelta,
@@ -121,6 +121,7 @@ type BoardCanvasProps = {
     onUpdate: (item: BoardItem) => void
     onDeselect: () => void
     background?: "dots" | "grid" | "none"
+    textEditLabel?: string
 }
 
 const handles: { id: ResizeHandle; cursor: string; px: number; py: number }[] = [
@@ -157,30 +158,33 @@ export function BoardCanvas({
     onUpdate,
     onDeselect,
     background = "dots",
+    textEditLabel = "Text",
 }: BoardCanvasProps) {
     const svgRef = useRef<SVGSVGElement>(null)
     const dragRef = useRef<Drag | null>(null)
     const ghostsRef = useRef<BoardItem[] | null>(null)
     const ghostExtraRef = useRef(false)
     const cameraRef = useRef<Camera>({ zoom: 1, x: 80, y: 72 })
-    const syncRef = useRef<(point: Point, mods: Mods) => void>(() => {})
     const onDeselectRef = useRef(onDeselect)
     const onSelectRef = useRef(onSelect)
-    onDeselectRef.current = onDeselect
-    onSelectRef.current = onSelect
-    const [camera, setCamera] = useState<Camera>(cameraRef.current)
+    useLayoutEffect(() => {
+        onDeselectRef.current = onDeselect
+        onSelectRef.current = onSelect
+    }, [onDeselect, onSelect])
+    const [camera, setCamera] = useState<Camera>({ zoom: 1, x: 80, y: 72 })
     const [draft, setDraft] = useState<DrawDrag | null>(null)
     const [ink, setInk] = useState<BoardPoint[] | null>(null)
     const [marquee, setMarquee] = useState<MarqueeDrag | null>(null)
     const [ghosts, setGhosts] = useState<BoardItem[] | null>(null)
     const [ghostExtra, setGhostExtra] = useState(false)
+    const [editingId, setEditingId] = useState<string | null>(null)
 
-    const commitCamera = (next: Camera) => {
+    const commitCamera = useCallback((next: Camera) => {
         cameraRef.current = next
         setCamera(next)
-    }
+    }, [])
 
-    const zoomAt = (factor: number, sx: number, sy: number) => {
+    const zoomAt = useCallback((factor: number, sx: number, sy: number) => {
         const current = cameraRef.current
         const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor))
         const worldX = (sx - current.x) / current.zoom
@@ -190,7 +194,7 @@ export function BoardCanvas({
             x: sx - worldX * zoom,
             y: sy - worldY * zoom,
         })
-    }
+    }, [commitCamera])
 
     useEffect(() => {
         const node = svgRef.current
@@ -215,22 +219,22 @@ export function BoardCanvas({
 
         node.addEventListener("wheel", onWheel, { passive: false })
         return () => node.removeEventListener("wheel", onWheel)
-    }, [])
+    }, [commitCamera, zoomAt])
 
-    const rememberGhosts = (next: BoardItem[] | null, extra: boolean) => {
+    const rememberGhosts = useCallback((next: BoardItem[] | null, extra: boolean) => {
         ghostsRef.current = next
         ghostExtraRef.current = extra
         setGhosts(next)
         setGhostExtra(extra)
-    }
+    }, [])
 
-    const clearGesture = () => {
+    const clearGesture = useCallback(() => {
         dragRef.current = null
         setDraft(null)
         setInk(null)
         setMarquee(null)
         rememberGhosts(null, false)
-    }
+    }, [rememberGhosts])
 
     const worldFromClient = (clientX: number, clientY: number) => {
         const rect = svgRef.current?.getBoundingClientRect()
@@ -266,7 +270,7 @@ export function BoardCanvas({
         svgRef.current?.setPointerCapture(event.pointerId)
     }
 
-    syncRef.current = (point, mods) => {
+    const syncGesture = useCallback((point: Point, mods: Mods) => {
         const drag = dragRef.current
         if (!drag) return
         if (drag.mode === "pen") return
@@ -316,7 +320,7 @@ export function BoardCanvas({
             return
         }
         rememberGhosts([moveEndpointRotated(drag.item, drag.index, point.x, point.y, mods.shift)], false)
-    }
+    }, [items, onSelect, rememberGhosts, authorId])
 
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
@@ -336,7 +340,7 @@ export function BoardCanvas({
             if (event.key !== "Shift" && event.key !== "Alt") return
             const drag = dragRef.current
             if (!drag || drag.mode === "marquee") return
-            syncRef.current(drag.point, { shift: event.shiftKey, alt: event.altKey })
+            syncGesture(drag.point, { shift: event.shiftKey, alt: event.altKey })
         }
         window.addEventListener("keydown", onKey)
         window.addEventListener("keyup", onKey)
@@ -344,7 +348,7 @@ export function BoardCanvas({
             window.removeEventListener("keydown", onKey)
             window.removeEventListener("keyup", onKey)
         }
-    }, [])
+    }, [clearGesture, syncGesture])
 
     const onBackgroundPointerDown = (event: ReactPointerEvent<SVGRectElement>) => {
         if (event.button !== 0) return
@@ -504,7 +508,7 @@ export function BoardCanvas({
         if (drag.mode === "move" || drag.mode === "resize" || drag.mode === "endpoint" || drag.mode === "marquee" || drag.mode === "rotate") {
             drag.changed = drag.changed || screenMoved(drag.clientX, drag.clientY, event)
         }
-        syncRef.current(worldPoint(event), { shift: event.shiftKey, alt: event.altKey })
+        syncGesture(worldPoint(event), { shift: event.shiftKey, alt: event.altKey })
     }
 
     const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -677,11 +681,9 @@ export function BoardCanvas({
                                 item={item}
                                 onPointerDown={(event) => onItemPointerDown(event, item)}
                                 onDoubleClick={() => {
-                                    if (item.type !== "TEXT") return
-                                    const next = window.prompt("Текст", item.text || "")
-                                    if (next == null) return
-                                    onUpdate({ ...item, text: next })
+                                    if (item.type === "TEXT") setEditingId(item.object_id)
                                 }}
+                                hidden={item.object_id === editingId}
                             />
                         ))}
                     </g>
@@ -691,6 +693,46 @@ export function BoardCanvas({
                         </g>
                     ))}
                     {preview && <BoardShape item={{ ...preview, object_id: "preview" }} />}
+                    {editingId && (() => {
+                        const editing = items.find((item) => item.object_id === editingId)
+                        if (!editing) return null
+                        const fontSize = editing.font_size || 20
+                        const commit = (value: string) => {
+                            setEditingId(null)
+                            if (value !== (editing.text ?? "")) onUpdate({ ...editing, text: value })
+                        }
+                        return (
+                            <foreignObject
+                                x={editing.left - 4}
+                                y={editing.top - 2}
+                                width={Math.max(editing.width + 40, 200)}
+                                height={Math.max(editing.height, fontSize * 1.6) + 8}
+                            >
+                                <input
+                                    autoFocus
+                                    defaultValue={editing.text ?? ""}
+                                    aria-label={textEditLabel}
+                                    onFocus={(event) => event.currentTarget.select()}
+                                    onKeyDown={(event) => {
+                                        event.stopPropagation()
+                                        if (event.key === "Enter") commit(event.currentTarget.value)
+                                        if (event.key === "Escape") setEditingId(null)
+                                    }}
+                                    onBlur={(event) => commit(event.currentTarget.value)}
+                                    style={{
+                                        width: "100%",
+                                        font: `${fontSize}px var(--font-sans)`,
+                                        color: editing.color || "#111827",
+                                        background: "white",
+                                        border: "2px solid #2f6bff",
+                                        borderRadius: 4,
+                                        padding: "0 4px",
+                                        outline: "none",
+                                    }}
+                                />
+                            </foreignObject>
+                        )
+                    })()}
                     {inkItem && (
                         <g pointerEvents="none">
                             <BoardShape item={inkItem} />
@@ -910,11 +952,14 @@ function BoardShape({
     item,
     onPointerDown,
     onDoubleClick,
+    hidden,
 }: {
     item: BoardItem
     onPointerDown?: (event: ReactPointerEvent) => void
     onDoubleClick?: () => void
+    hidden?: boolean
 }) {
+    if (hidden) return null
     const shape = (
         <BoardShapeBody
             item={item}

@@ -2,7 +2,7 @@ import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/ho
 import { getRouteBoard } from "@/app/router/routePaths"
 import { createBoard, deleteBoard, getBoardLimit, getBoards, getBoardsLoading, getTutorBoardLimit, getTutorBoards, updateBoard, type Board } from "@/entities/board"
 import { notificationActions } from "@/features/notifications"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import {
     DropdownMenu,
@@ -13,7 +13,8 @@ import {
 } from "@/shared/ui/DropdownMenu"
 import { Field, FieldLabel } from "@/shared/ui/Field"
 import { Input } from "@/shared/ui/Input"
-import { Label } from "@/shared/ui/Label"
+import { PageContainer } from "@/shared/ui/PageHeader"
+import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
 import { Separator } from "@/shared/ui/Separator"
 import { MoreHorizontal, Pen, Plus, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -91,15 +92,16 @@ export default function BoardsPage() {
     }
 
     const showSkeleton = isLoading && boards === null
+    useDocumentTitle(t("boards.title"))
 
     return (
-        <div className="space-y-6 px-6 py-8 lg:px-20 lg:py-10">
+        <PageContainer>
             <div className="space-y-1">
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                        <Label className="text-xl lg:text-2xl">
+                        <h1 className="text-xl font-semibold tracking-tight lg:text-2xl">
                             {t("boards.title")}
-                        </Label>
+                        </h1>
                         {boards && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
                                 <span className="text-foreground">{boards.length}</span>
@@ -113,24 +115,22 @@ export default function BoardsPage() {
                         )}
                     </div>
                     <Button
-                        size="sm"
                         onClick={openCreate}
                         disabled={atLimit}
-                        className="rounded-full md:h-8 md:gap-1.5 md:px-2.5 md:text-sm"
                     >
-                        <Plus className="size-3 md:size-3.5" />
+                        <Plus className="size-4" />
                         {t("boards.create")}
                     </Button>
                 </div>
-                <Label className="text-sm font-normal text-primary/50 lg:text-base">
+                <p className="text-sm text-muted-foreground lg:text-base">
                     {t("boards.subtitle")}
-                </Label>
+                </p>
             </div>
 
             {showSkeleton && (
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(15.5rem,1fr))] gap-4">
                     {Array.from({ length: 8 }, (_, index) => (
-                        <div key={index} className="overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10">
+                        <div key={index} className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
                             <div className="aspect-[16/10] animate-pulse bg-muted" />
                             <div className="h-12 animate-pulse bg-muted/60" />
                         </div>
@@ -143,9 +143,9 @@ export default function BoardsPage() {
                     type="button"
                     onClick={openCreate}
                     disabled={atLimit}
-                    className="flex w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-foreground/15 bg-card px-6 py-16 text-center transition-colors hover:border-foreground/30 hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-foreground/15 disabled:hover:bg-card"
+                    className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-foreground/15 bg-card px-6 py-16 text-center transition-colors hover:border-foreground/30 hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-foreground/15 disabled:hover:bg-card"
                 >
-                    <span className="flex size-12 items-center justify-center rounded-2xl bg-muted text-foreground">
+                    <span className="flex size-12 items-center justify-center rounded-xl bg-muted text-foreground">
                         <Plus className="size-5" />
                     </span>
                     <span className="text-base font-medium">{t("boards.empty")}</span>
@@ -171,7 +171,7 @@ export default function BoardsPage() {
                         type="button"
                         onClick={openCreate}
                         disabled={atLimit}
-                        className="flex h-full min-h-44 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-foreground/15 bg-card text-sm text-muted-foreground transition-colors hover:border-[#0d99ff]/50 hover:bg-[#0d99ff]/5 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-foreground/15 disabled:hover:bg-card disabled:hover:text-muted-foreground"
+                        className="flex h-full min-h-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-foreground/15 bg-card text-sm text-muted-foreground transition-colors hover:border-[#0d99ff]/50 hover:bg-[#0d99ff]/5 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-foreground/15 disabled:hover:bg-card disabled:hover:text-muted-foreground"
                     >
                         <Plus className="size-5" />
                         {t("boards.create")}
@@ -224,7 +224,7 @@ export default function BoardsPage() {
                     )}
                 </DialogContent>
             </Dialog>
-        </div>
+        </PageContainer>
     )
 }
 
@@ -246,7 +246,7 @@ function BoardCard({
     onDelete: () => void
 }) {
     return (
-        <article className="group flex h-full flex-col gap-2 rounded-2xl bg-card p-2 ring-1 ring-foreground/10 transition-shadow hover:shadow-md">
+        <article className="group flex h-full flex-col gap-2 rounded-xl bg-card p-2 ring-1 ring-foreground/10 transition-shadow hover:shadow-md">
             <button
                 type="button"
                 onClick={onOpen}
@@ -274,8 +274,8 @@ function BoardCard({
                 </button>
                 <DropdownMenu modal={false}>
                     <DropdownMenuTrigger
-                        aria-label={renameLabel}
-                        className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                        aria-label={`${board.title}: ${renameLabel} / ${deleteLabel}`}
+                        className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
                         <MoreHorizontal className="size-4" />
                     </DropdownMenuTrigger>

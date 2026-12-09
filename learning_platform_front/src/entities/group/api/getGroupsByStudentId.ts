@@ -15,7 +15,7 @@ export const getGroupsByStudentId = createAsyncThunk<
                 `${import.meta.env.VITE_SERVER_ENDPOINT}/api/group/student`,
             )
 
-            return response.data
+            return response.data ?? []
         } catch (error) {
             if (axios.isAxiosError(error)) {
                 return rejectWithValue(

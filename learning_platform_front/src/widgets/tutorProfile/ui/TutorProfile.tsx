@@ -1,9 +1,9 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import { ArrowLeft, Clock, Star, Users } from "lucide-react"
+import { ArrowLeft, Clock, Send, Star, Users } from "lucide-react"
 import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
-import { getRouteTutors } from "@/app/router/routePaths"
+import { getRouteSettings, getRouteTutors } from "@/app/router/routePaths"
 import {
     formatPrice,
     formatRating,
@@ -18,10 +18,14 @@ import {
     getTutorReviewsCount,
     getTutorReviewsList,
 } from "@/entities/tutor"
-import { getUserFullData } from "@/entities/user"
+import { getUserFullData, getUserRole } from "@/entities/user"
+import { UserRoleEnum } from "@/shared/enums/user"
+import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
+import { buttonVariants } from "@/shared/ui/buttonVariants"
+import { InlineLoader } from "@/shared/ui/States"
 import { Avatar, AvatarFallback } from "@/shared/ui/Avatar"
 import { Badge } from "@/shared/ui/Badge"
-import { Button } from "@/shared/ui/Button"
+import { Button } from "@/shared/ui/button"
 import { TutorReviewCard } from "./TutorReviewCard"
 import { TutorReviewForm } from "./TutorReviewForm"
 
@@ -41,6 +45,9 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
     const isReviewsLoading = useAppSelector(getTutorIsReviewsLoading)
     const userData = useAppSelector(getUserFullData)
     const currentUserId = userData?.user.userID
+    const role = useAppSelector(getUserRole)
+    const [reviewOpen, setReviewOpen] = useState(false)
+    useDocumentTitle(profile ? formatTutorName(profile.tutor, true) : t("tutors.profileTitle"))
 
     useEffect(() => {
         dispatch(getOneTutor({ tutorId }))
@@ -62,11 +69,7 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
     }
 
     if (isLoading && !profile) {
-        return (
-            <div className="py-12 text-center text-sm text-muted-foreground">
-                {t("common.loading")}
-            </div>
-        )
+        return <InlineLoader />
     }
 
     if (!profile) {
@@ -79,7 +82,7 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
                     <ArrowLeft className="size-4" />
                     {t("tutors.back")}
                 </Link>
-                <div className="rounded-2xl border border-dashed border-border px-4 py-12 text-center text-sm text-muted-foreground">
+                <div className="rounded-xl border border-dashed border-border px-4 py-12 text-center text-sm text-muted-foreground">
                     {t("tutors.notFound")}
                 </div>
             </div>
@@ -90,6 +93,9 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
     const isOwnProfile = currentUserId === tutor.id
     const about = isOwnProfile ? userData?.userInfo.about : undefined
     const otherReviews = reviews.filter((review) => review.id !== myReview?.id)
+    // Only students can review; the API does not yet check that they studied with this tutor.
+    const canReview = !isOwnProfile && Boolean(userData) && role === UserRoleEnum.STUDENT
+    const handle = tutor.tgUsername?.replace(/^@/, "")
 
     return (
         <div className="space-y-5">
@@ -101,7 +107,7 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
                 {t("tutors.back")}
             </Link>
 
-            <section className="rounded-2xl border border-border bg-card p-5 lg:p-6">
+            <section className="rounded-xl border border-border bg-card p-5 lg:p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                     <Avatar className="!size-24 shrink-0 text-xl">
                         <AvatarFallback className="bg-muted text-xl text-foreground">
@@ -110,13 +116,13 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
                     </Avatar>
                     <div className="min-w-0 flex-1 space-y-2">
                         <div>
-                            <div className="text-xl font-medium leading-tight">
+                            <h1 className="text-xl font-semibold leading-tight">
                                 {formatTutorName(tutor, true)}
-                            </div>
-                            {tutor.tgUsername && (
-                                <div className="mt-1 text-sm text-muted-foreground">
-                                    @{tutor.tgUsername}
-                                </div>
+                            </h1>
+                            {handle && (
+                                <a href={`https://t.me/${handle}`} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm text-primary hover:underline">
+                                    @{handle}
+                                </a>
                             )}
                         </div>
                         {tutor.subjects.length > 0 && (
@@ -154,20 +160,40 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
                 </div>
             </section>
 
-            <div className="grid gap-5 lg:grid-cols-2">
-                <section className="rounded-2xl border border-border bg-card p-5">
-                    <div className="mb-3 text-sm font-medium">{t("tutors.about")}</div>
-                    {about ? (
-                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                            {about}
+            {!isOwnProfile && (
+                <section className="flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary/[0.05] p-5 sm:flex-row sm:items-center">
+                    <div className="flex-1">
+                        <p className="font-semibold">{t("v2.tutors.ctaTitle")}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {handle ? t("v2.tutors.ctaText") : t("v2.tutors.ctaNoTelegram")}
                         </p>
-                    ) : (
-                        <p className="text-sm text-muted-foreground">{t("tutors.emptyAbout")}</p>
+                    </div>
+                    {handle && (
+                        <a href={`https://t.me/${handle}`} target="_blank" rel="noreferrer" className={buttonVariants({ size: "lg" })}>
+                            <Send className="size-4" />
+                            {t("v2.tutors.writeTelegram")}
+                        </a>
                     )}
                 </section>
+            )}
 
-                <section className="rounded-2xl border border-border bg-card p-5">
-                    <div className="mb-3 text-sm font-medium">{t("tutors.offers")}</div>
+            <div className="grid gap-5 lg:grid-cols-2">
+                {(about || isOwnProfile) && (
+                    <section className="rounded-xl border border-border bg-card p-5">
+                        <h2 className="mb-3 text-base font-semibold">{t("tutors.about")}</h2>
+                        {about ? (
+                            <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{about}</p>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">
+                                {t("tutors.emptyAbout")}{" "}
+                                <Link to={getRouteSettings("profile")} className="font-medium text-primary hover:underline">{t("v2.tutors.fillAbout")}</Link>
+                            </p>
+                        )}
+                    </section>
+                )}
+
+                <section className="rounded-xl border border-border bg-card p-5">
+                    <h2 className="mb-3 text-base font-semibold">{t("tutors.offers")}</h2>
                     {offers.length === 0 ? (
                         <p className="text-sm text-muted-foreground">{t("tutors.emptyOffers")}</p>
                     ) : (
@@ -215,11 +241,12 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
                 </section>
             </div>
 
-            <section className="rounded-2xl border border-border bg-card p-5">
-                <div className="mb-3 text-sm font-medium">{t("tutors.reviews")}</div>
+            <section className="rounded-xl border border-border bg-card p-5">
+                <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-base font-semibold">{t("tutors.reviews")}</h2>{canReview && !myReview && !reviewOpen && <Button size="sm" variant="outline" onClick={() => setReviewOpen(true)}>{t("tutors.writeReview")}</Button>}</div>
                 <div className="space-y-2">
-                    {!isOwnProfile && userData && (
+                    {canReview && userData && (myReview || reviewOpen) && (
                         <TutorReviewForm
+                            key={`${tutor.id}-${myReview?.id ?? "new"}-${tutor.subjects[0]?.id ?? 0}`}
                             tutorId={tutor.id}
                             subjects={tutor.subjects}
                             myReview={myReview}
@@ -229,7 +256,7 @@ export function TutorProfile({ tutorId }: TutorProfileProps) {
                             }}
                         />
                     )}
-                    {otherReviews.length === 0 && !isReviewsLoading && (isOwnProfile || !userData) ? (
+                    {otherReviews.length === 0 && !isReviewsLoading && !myReview && !reviewOpen ? (
                         <p className="text-sm text-muted-foreground">{t("tutors.emptyReviews")}</p>
                     ) : (
                         otherReviews.map((review) => (

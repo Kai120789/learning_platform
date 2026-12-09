@@ -1,0 +1,94 @@
+name: Frontend CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - learning_platform_front/**
+      - deploy/charts/go-service/**
+      - deploy/values/front.yaml
+      - .github/workflows/front.yml
+
+concurrency:
+  group: front-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      repository: ${{ steps.build.outputs.repository }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build frontend image
+        id: build
+        shell: bash
+        env:
+          FRONTEND_S3_URL: ${{ vars.FRONTEND_S3_URL }}
+        run: |
+          repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/learning-platform-front"
+          image="$repository:$GITHUB_SHA"
+          docker build \
+            --file learning_platform_front/Dockerfile.release \
+            --build-arg VITE_S3_URL="$FRONTEND_S3_URL" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --tag "$image" \
+            learning_platform_front
+          printf 'repository=%s\nimage=%s\n' "$repository" "$image" >> "$GITHUB_OUTPUT"
+
+      - name: Check SPA and client routes
+        shell: bash
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: |
+          container=$(docker run --rm --detach -p 127.0.0.1::8080 "$IMAGE")
+          trap 'docker logs "$container"; docker stop "$container"' EXIT
+          origin="http://$(docker port "$container" 8080/tcp)"
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 1 \
+            "$origin/" -o "$RUNNER_TEMP/front-index.html"
+          curl -fsS "$origin/login" -o "$RUNNER_TEMP/front-login.html"
+          cmp "$RUNNER_TEMP/front-index.html" "$RUNNER_TEMP/front-login.html"
+          asset=$(sed -n 's/.*src="\(\/assets\/[^"]*\.js\)".*/\1/p' "$RUNNER_TEMP/front-index.html")
+          test -n "$asset"
+          curl -fsS "$origin$asset" -o "$RUNNER_TEMP/front-app.js"
+          test -s "$RUNNER_TEMP/front-app.js"
+
+      - name: Publish to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" |
+            docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+
+  deploy:
+    needs: publish
+    runs-on: [self-hosted, linux, k8s-deploy]
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Deploy frontend with Helm
+        shell: bash
+        env:
+          IMAGE_REPOSITORY: ${{ needs.publish.outputs.repository }}
+          IMAGE_PULL_SECRET: ${{ vars.FRONTEND_IMAGE_PULL_SECRET }}
+        run: |
+          helm_args=()
+          if [[ -n "$IMAGE_PULL_SECRET" ]]; then
+            helm_args+=(--set-string "imagePullSecrets[0].name=$IMAGE_PULL_SECRET")
+          fi
+          helm upgrade --install front ./deploy/charts/go-service \
+            --namespace learning-platform \
+            -f deploy/values/front.yaml \
+            --set-string image.repository="$IMAGE_REPOSITORY" \
+            --set-string image.tag="$GITHUB_SHA" \
+            "${helm_args[@]}" \
+            --wait --timeout 5m

@@ -10,20 +10,11 @@ export function useBoardSocket(boardId: number) {
     const [presenceIds, setPresenceIds] = useState<number[]>([])
     const [presenceSeen, setPresenceSeen] = useState(false)
     const [version, setVersion] = useState(0)
-    const [status, setStatus] = useState<BoardSocketStatus>("connecting")
+    const [status, setStatus] = useState<BoardSocketStatus>(boardId > 0 ? "connecting" : "closed")
     const [attempt, setAttempt] = useState(0)
 
     useEffect(() => {
-        if (!Number.isInteger(boardId) || boardId <= 0) {
-            setStatus("closed")
-            return
-        }
-
-        setItems([])
-        setPresenceIds([])
-        setPresenceSeen(false)
-        setVersion(0)
-        setStatus("connecting")
+        if (!Number.isInteger(boardId) || boardId <= 0) return
         const socket = new WebSocket(buildBoardWsUrl(boardId))
         socketRef.current = socket
 
@@ -43,6 +34,9 @@ export function useBoardSocket(boardId: number) {
         }
 
         return () => {
+            socket.onopen = null
+            socket.onclose = null
+            socket.onmessage = null
             socket.close()
             socketRef.current = null
         }
@@ -57,7 +51,14 @@ export function useBoardSocket(boardId: number) {
         return true
     }, [])
 
-    const reconnect = useCallback(() => setAttempt((value) => value + 1), [])
+    const reconnect = useCallback(() => {
+        setPresenceIds([])
+        setPresenceSeen(false)
+        setItems([])
+        setVersion(0)
+        setStatus("connecting")
+        setAttempt(value => value + 1)
+    }, [])
 
     return { items, presenceIds, presenceSeen, version, status, send, reconnect }
 }

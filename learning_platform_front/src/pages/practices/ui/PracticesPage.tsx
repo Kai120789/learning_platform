@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import { mockPractices } from "@/shared/mocks"
+import { mockPractices } from "@/shared/demo/practices"
 import { Badge } from "@/shared/ui/Badge"
 import {
     Card,
@@ -8,23 +8,16 @@ import {
     CardHeader,
     CardTitle,
 } from "@/shared/ui/Card"
-import { Label } from "@/shared/ui/Label"
+import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
+import { PreviewNote } from "@/shared/ui/ds"
 import { practiceStatusClass } from "@/shared/lib/statusStyles"
 
 export default function PracticesPage() {
     const { t } = useTranslation()
 
     return (
-        <div className="py-8 lg:py-10 px-6 lg:px-20 space-y-6">
-            <div className="space-y-1">
-                <Label className="text-xl lg:text-2xl">
-                    {t("practices.title")}
-                </Label>
-                <Label className="text-sm lg:text-base font-normal text-primary/50">
-                    {t("practices.subtitle")}
-                </Label>
-            </div>
-
+        <PageContainer>
+            <PageHeader title={t("practices.title")} description={t("practices.subtitle")} actions={<PreviewNote />} />
             <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                 {mockPractices.map((practice) => {
                     const score = practice.correctAnswersCount != null
@@ -64,6 +57,6 @@ export default function PracticesPage() {
                     )
                 })}
             </div>
-        </div>
+        </PageContainer>
     )
 }

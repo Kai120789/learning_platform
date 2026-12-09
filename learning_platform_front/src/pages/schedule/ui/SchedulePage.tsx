@@ -1,222 +1,290 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { CalendarDays, LayoutList, Plus } from "lucide-react"
-import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
+import { useSearchParams } from "react-router-dom"
 import {
-    getLessons,
-    getLessonsByStudentId,
-    getLessonsByTutorId,
-    getLessonsIsLoading,
-    updateLessonStatus,
-    type LessonData,
-} from "@/entities/lesson"
-import { getUserFullData, useCanEdit } from "@/entities/user"
-import { notificationActions } from "@/features/notifications"
-import { cn } from "@/shared/lib/utils"
-import { Button } from "@/shared/ui/Button"
-import { Label } from "@/shared/ui/Label"
+    addDays,
+    addMonths,
+    addWeeks,
+    endOfWeek,
+    format,
+    isValid,
+    parseISO,
+    setHours,
+    startOfDay,
+    startOfMonth,
+    startOfWeek,
+} from "date-fns"
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, LayoutList, Plus, Square } from "lucide-react"
+import { getLessonPhase, isLessonActive, type LessonData } from "@/entities/lesson"
+import { useCanEdit } from "@/entities/user"
+import { useGroups, useLessons, useLessonTitles } from "@/features/lessonKit"
+import { useDateLocale } from "@/shared/lib/dateLocale"
+import { useMediaQuery } from "@/shared/lib/useMediaQuery"
+import { Button } from "@/shared/ui/button"
+import { NativeSelect } from "@/shared/ui/NativeSelect"
+import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
+import { SegmentedControl } from "@/shared/ui/SegmentedControl"
+import { EmptyState, ErrorState, Skeleton } from "@/shared/ui/States"
+import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/Dialog"
 import { CreateLessonModal } from "@/widgets/createLessonModal"
 import { EditLessonModal } from "@/widgets/editLessonModal"
-import { LessonCard } from "./LessonCard"
-import { LessonsCalendarView } from "./LessonsCalendarView"
+import { MonthGrid, TimeGrid, type CalendarLesson } from "@/widgets/calendars"
+import { LessonPreview } from "./LessonPreview"
+import { LessonsList } from "@/widgets/lessonsList"
 
-type ScheduleLayout = "calendar" | "list"
+type View = "day" | "week" | "month" | "list"
+type StatusFilter = "upcoming" | "all" | "completed" | "cancelled"
+
+const VIEW_KEY = "schedule-view"
+
+function defaultView(): View {
+    try {
+        const saved = window.localStorage.getItem(VIEW_KEY)
+        if (saved === "day" || saved === "week" || saved === "month" || saved === "list") return saved
+    } catch {
+        // ignore
+    }
+    return window.matchMedia?.("(max-width: 767px)").matches ? "day" : "week"
+}
 
 export default function SchedulePage() {
     const { t } = useTranslation()
-    const dispatch = useAppDispatch()
+    const locale = useDateLocale()
     const canEdit = useCanEdit()
-    const userData = useAppSelector(getUserFullData)
-    const lessons = useAppSelector(getLessons)
-    const isLoading = useAppSelector(getLessonsIsLoading)
+    const [params, setParams] = useSearchParams()
+    const { lessons, isInitialLoading, hasError, reload } = useLessons()
+    const { groups } = useGroups()
+    const describe = useLessonTitles()
+    const isNarrow = useMediaQuery("(max-width: 1023px)")
 
-    const [layout, setLayout] = useState<ScheduleLayout>("calendar")
-    const [isCreateOpen, setIsCreateOpen] = useState(false)
+    const view = (params.get("view") as View | null) ?? defaultView()
+    const parsedDate = params.get("date") ? parseISO(params.get("date")!) : new Date()
+    const anchor = isValid(parsedDate) ? parsedDate : new Date()
+    const groupFilter = params.get("group") ?? ""
+    const status = (params.get("status") as StatusFilter | null) ?? "upcoming"
+
+    const [selectedId, setSelectedId] = useState<number | null>(null)
     const [createAt, setCreateAt] = useState<Date | null>(null)
+    const [createOpen, setCreateOpen] = useState(false)
     const [createKey, setCreateKey] = useState(0)
-    const [editingLesson, setEditingLesson] = useState<LessonData | null>(null)
+    const [editing, setEditing] = useState<LessonData | null>(null)
 
-    useEffect(() => {
-        if (!userData?.user.userID) return
-        if (canEdit) {
-            dispatch(getLessonsByTutorId(userData.user.userID))
-        } else {
-            dispatch(getLessonsByStudentId(userData.user.userID))
+    const update = (patch: Record<string, string | null>) => {
+        const next = new URLSearchParams(params)
+        Object.entries(patch).forEach(([key, value]) => {
+            if (value === null || value === "") next.delete(key)
+            else next.set(key, value)
+        })
+        setParams(next, { replace: true })
+    }
+
+    const setView = (next: View) => {
+        try {
+            window.localStorage.setItem(VIEW_KEY, next)
+        } catch {
+            // ignore
         }
-    }, [canEdit, dispatch, userData?.user.userID])
+        update({ view: next })
+    }
 
-    const sortedLessons = useMemo(
-        () => [...(lessons ?? [])].sort((a, b) => a.startTime.localeCompare(b.startTime)),
-        [lessons],
-    )
+    const goTo = (date: Date) => update({ date: format(date, "yyyy-MM-dd") })
+    const shift = (direction: 1 | -1) => {
+        if (view === "day") goTo(addDays(anchor, direction))
+        else if (view === "month") goTo(addMonths(anchor, direction))
+        else goTo(addWeeks(anchor, direction))
+    }
+
+    const filtered = useMemo(() => {
+        return [...lessons]
+            .filter((lesson) => {
+                if (groupFilter && String(describe(lesson).group?.id ?? "") !== groupFilter) return false
+                if (status === "upcoming") return isLessonActive(lesson)
+                if (status === "completed") return lesson.status === "COMPLETED"
+                if (status === "cancelled") return lesson.status === "CANCELLED"
+                return true
+            })
+            .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    }, [describe, groupFilter, lessons, status])
+
+    const calendarItems: CalendarLesson[] = filtered.map((lesson) => ({
+        lesson,
+        title: describe(lesson).title,
+        phase: getLessonPhase(lesson),
+    }))
+
+    const weekStart = startOfWeek(anchor, { weekStartsOn: 1 })
+    const days = view === "day" ? [startOfDay(anchor)] : Array.from({ length: 7 }, (_, index) => addDays(weekStart, index))
+
+    const rangeLabel = view === "day"
+        ? format(anchor, "EEEE, d MMMM", { locale })
+        : view === "month"
+            ? format(anchor, "LLLL yyyy", { locale })
+            : `${format(weekStart, "d MMM", { locale })} – ${format(endOfWeek(anchor, { weekStartsOn: 1 }), "d MMM yyyy", { locale })}`
+
+    const selected = lessons.find((lesson) => lesson.id === selectedId) ?? null
 
     const openCreate = (date?: Date) => {
         setCreateAt(date ?? null)
         setCreateKey((key) => key + 1)
-        setIsCreateOpen(true)
+        setCreateOpen(true)
     }
 
-    const onCreateOpenChange = (open: boolean) => {
-        setIsCreateOpen(open)
-        if (!open) setCreateAt(null)
-    }
-
-    const onStart = async (lesson: LessonData) => {
-        const response = await dispatch(updateLessonStatus({
-            lessonID: lesson.id,
-            status: "IN_PROCESS",
-        }))
-        dispatch(notificationActions.addNotification({
-            message: response.meta.requestStatus === "fulfilled"
-                ? t("lessons.startSuccess")
-                : t("lessons.startError"),
-            type: response.meta.requestStatus === "fulfilled" ? "success" : "error",
-        }))
-    }
-
-    const onComplete = async (lesson: LessonData) => {
-        const response = await dispatch(updateLessonStatus({
-            lessonID: lesson.id,
-            status: "COMPLETED",
-        }))
-        dispatch(notificationActions.addNotification({
-            message: response.meta.requestStatus === "fulfilled"
-                ? t("lessons.completeSuccess")
-                : t("lessons.completeError"),
-            type: response.meta.requestStatus === "fulfilled" ? "success" : "error",
-        }))
-    }
-
-    const onCancel = async (lesson: LessonData) => {
-        const response = await dispatch(updateLessonStatus({
-            lessonID: lesson.id,
-            status: "CANCELLED",
-        }))
-        dispatch(notificationActions.addNotification({
-            message: response.meta.requestStatus === "fulfilled"
-                ? t("lessons.cancelSuccess")
-                : t("lessons.cancelError"),
-            type: response.meta.requestStatus === "fulfilled" ? "success" : "error",
-        }))
-    }
-
-    const layouts: {
-        id: ScheduleLayout
-        label: string
-        icon: typeof CalendarDays
-    }[] = [
-        { id: "calendar", label: t("schedule.layoutCalendar"), icon: CalendarDays },
-        { id: "list", label: t("schedule.layoutList"), icon: LayoutList },
-    ]
+    const hasFilters = Boolean(groupFilter) || status !== "upcoming"
 
     return (
-        <div className="py-8 lg:py-10 px-6 lg:px-20 space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                    <Label className="text-xl lg:text-2xl">
-                        {t("schedule.title")}
-                    </Label>
-                    <Label className="text-sm lg:text-base font-normal text-primary/50">
-                        {canEdit ? t("schedule.tutorSubtitle") : t("schedule.studentSubtitle")}
-                    </Label>
-                </div>
+        <PageContainer className="max-w-[1600px]">
+            <PageHeader
+                title={t("schedule.title")}
+                description={canEdit ? t("schedule.tutorSubtitle") : t("schedule.studentSubtitle")}
+                actions={canEdit ? (
+                    <Button onClick={() => openCreate()}>
+                        <Plus className="size-4" />
+                        {t("lessons.create")}
+                    </Button>
+                ) : undefined}
+            />
 
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    <div
-                        className="inline-flex rounded-lg border border-border bg-background p-0.5"
-                        role="tablist"
-                        aria-label={t("schedule.layoutMode")}
-                    >
-                        {layouts.map(({ id, label, icon: Icon }) => {
-                            const active = layout === id
-                            return (
-                                <button
-                                    key={id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={active}
-                                    onClick={() => setLayout(id)}
-                                    className={cn(
-                                        "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                                        active
-                                            ? "bg-primary text-primary-foreground shadow-sm"
-                                            : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                                    )}
-                                >
-                                    <Icon className="size-3.5 shrink-0" />
-                                    {label}
-                                </button>
-                            )
-                        })}
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+                <SegmentedControl<View>
+                    ariaLabel={t("schedule.layoutMode")}
+                    value={view}
+                    onChange={setView}
+                    options={[
+                        { value: "day", label: t("v2.schedule.day"), icon: Square },
+                        { value: "week", label: t("schedule.week"), icon: CalendarRange },
+                        { value: "month", label: t("schedule.month"), icon: CalendarDays },
+                        { value: "list", label: t("schedule.layoutList"), icon: LayoutList },
+                    ]}
+                    className="self-start overflow-x-auto"
+                />
+                {view !== "list" && (
+                    <div className="flex items-center gap-1.5">
+                        <Button variant="outline" size="icon" onClick={() => shift(-1)} aria-label={t("v2.schedule.prev")}>
+                            <ChevronLeft className="size-4" />
+                        </Button>
+                        <Button variant="outline" onClick={() => goTo(new Date())}>{t("v2.schedule.today")}</Button>
+                        <Button variant="outline" size="icon" onClick={() => shift(1)} aria-label={t("v2.schedule.next")}>
+                            <ChevronRight className="size-4" />
+                        </Button>
+                        <span className="ml-2 text-sm font-semibold first-letter:uppercase" aria-live="polite">{rangeLabel}</span>
                     </div>
-
-                    {canEdit && (
-                        <Button
-                            size="sm"
-                            className="rounded-full shrink-0 md:h-8 md:gap-1.5 md:px-2.5 md:text-sm"
-                            onClick={() => openCreate()}
-                        >
-                            <Plus className="size-3 md:size-3.5" />
-                            {t("lessons.create")}
+                )}
+                <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+                    <NativeSelect
+                        aria-label={t("common.group")}
+                        containerClassName="w-auto"
+                        className="h-9 min-w-40"
+                        value={groupFilter}
+                        onChange={(event) => update({ group: event.target.value })}
+                    >
+                        <option value="">{t("v2.schedule.allGroups")}</option>
+                        {groups.map((group) => (
+                            <option key={group.id} value={group.id}>{group.title}</option>
+                        ))}
+                    </NativeSelect>
+                    <NativeSelect
+                        aria-label={t("common.status")}
+                        containerClassName="w-auto"
+                        className="h-9 min-w-40"
+                        value={status}
+                        onChange={(event) => update({ status: event.target.value === "upcoming" ? null : event.target.value })}
+                    >
+                        <option value="upcoming">{t("v2.schedule.statusUpcoming")}</option>
+                        <option value="all">{t("v2.schedule.statusAll")}</option>
+                        <option value="completed">{t("v2.schedule.statusCompleted")}</option>
+                        <option value="cancelled">{t("v2.schedule.statusCancelled")}</option>
+                    </NativeSelect>
+                    {hasFilters && (
+                        <Button variant="ghost" onClick={() => update({ group: null, status: null })}>
+                            {t("v2.schedule.resetFilters")}
                         </Button>
                     )}
                 </div>
             </div>
 
-            {layout === "list" ? (
-                <>
-                    {lessons === null && isLoading && (
-                        <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-                    )}
-                    {lessons !== null && sortedLessons.length === 0 && (
-                        <p className="text-sm text-muted-foreground">{t("lessons.empty")}</p>
-                    )}
-                    {sortedLessons.length > 0 && (
-                        <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                            {sortedLessons.map((lesson) => (
-                                <LessonCard
-                                    key={lesson.id}
-                                    lesson={lesson}
-                                    canEdit={canEdit}
-                                    onEdit={setEditingLesson}
-                                    onStart={onStart}
-                                    onComplete={onComplete}
-                                    onCancel={onCancel}
-                                />
-                            ))}
-                        </div>
-                    )}
-                </>
+            {hasError ? (
+                <ErrorState onRetry={reload} />
+            ) : isInitialLoading ? (
+                <Skeleton className="h-[520px] w-full rounded-xl" />
             ) : (
-                <LessonsCalendarView
-                    lessons={lessons}
-                    isLoading={isLoading}
-                    canEdit={canEdit}
-                    onCreateAt={(date) => openCreate(date)}
-                    onEdit={setEditingLesson}
-                    onStart={onStart}
-                    onComplete={onComplete}
-                    onCancel={onCancel}
-                />
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px] [&>*]:min-w-0">
+                    <div className="min-w-0">
+                        {view === "list" ? (
+                            filtered.length === 0 ? (
+                                <EmptyState
+                                    title={hasFilters ? t("v2.schedule.nothingFound") : t("lessons.empty")}
+                                    description={hasFilters ? t("v2.schedule.nothingFoundHint") : undefined}
+                                    action={hasFilters
+                                        ? <Button variant="outline" onClick={() => update({ group: null, status: null })}>{t("v2.schedule.resetFilters")}</Button>
+                                        : canEdit ? <Button onClick={() => openCreate()}>{t("lessons.create")}</Button> : undefined}
+                                />
+                            ) : (
+                                <LessonsList lessons={filtered} describe={describe} />
+                            )
+                        ) : view === "month" ? (
+                            <MonthGrid
+                                month={startOfMonth(anchor)}
+                                items={calendarItems}
+                                onSelect={setSelectedId}
+                                onDayClick={(day) => update({ view: "day", date: format(day, "yyyy-MM-dd") })}
+                            />
+                        ) : (
+                            <TimeGrid
+                                days={days}
+                                items={calendarItems}
+                                selectedId={selectedId}
+                                onSelect={setSelectedId}
+                                onCreateAt={canEdit ? (day, hour) => openCreate(setHours(startOfDay(day), hour)) : undefined}
+                                onDayClick={view === "week" ? (day) => update({ view: "day", date: format(day, "yyyy-MM-dd") }) : undefined}
+                            />
+                        )}
+                    </div>
+
+                    <div className="hidden lg:block">
+                        {selected ? (
+                            <div className="sticky top-4">
+                                <LessonPreview
+                                    lesson={selected}
+                                    info={describe(selected)}
+                                    canEdit={canEdit}
+                                    onEdit={setEditing}
+                                    onClose={() => setSelectedId(null)}
+                                />
+                            </div>
+                        ) : view !== "list" ? (
+                            <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+                                {canEdit ? t("v2.schedule.hintTutor") : t("v2.schedule.hintStudent")}
+                            </div>
+                        ) : null}
+                    </div>
+                </div>
             )}
+
+            {/* On small screens the selected lesson opens as a dialog */}
+            <Dialog open={Boolean(selected) && isNarrow} onOpenChange={(open) => { if (!open) setSelectedId(null) }}>
+                <DialogContent className="p-0 sm:max-w-md" showCloseButton={false}>
+                    <DialogTitle className="sr-only">{selected ? describe(selected).title : ""}</DialogTitle>
+                    {selected && (
+                        <LessonPreview
+                            lesson={selected}
+                            info={describe(selected)}
+                            canEdit={canEdit}
+                            onEdit={(lesson) => {
+                                setSelectedId(null)
+                                setEditing(lesson)
+                            }}
+                            onClose={() => setSelectedId(null)}
+                        />
+                    )}
+                </DialogContent>
+            </Dialog>
 
             {canEdit && (
                 <>
-                    <CreateLessonModal
-                        key={createKey}
-                        isOpen={isCreateOpen}
-                        setIsOpen={onCreateOpenChange}
-                        defaultStartTime={createAt}
-                    />
-                    <EditLessonModal
-                        isOpen={Boolean(editingLesson)}
-                        setIsOpen={(open) => {
-                            if (!open) setEditingLesson(null)
-                        }}
-                        lesson={editingLesson}
-                    />
+                    <CreateLessonModal key={createKey} isOpen={createOpen} setIsOpen={setCreateOpen} defaultStartTime={createAt} />
+                    <EditLessonModal isOpen={editing !== null} setIsOpen={(open) => { if (!open) setEditing(null) }} lesson={editing} />
                 </>
             )}
-        </div>
+        </PageContainer>
     )
 }

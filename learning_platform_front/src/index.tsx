@@ -8,6 +8,7 @@ import { ThemeProvider } from '@teispace/next-themes/client';
 import { UserPreferencesSync } from './app/providers';
 import "./app/providers/i18n/config";
 import { TooltipProvider } from './shared/ui/Tooltip.tsx';
+import { ConfirmProvider } from './shared/ui/ConfirmDialog.tsx';
 
 const router = createBrowserRouter([
 	{ path: '/*', element: <App /> },
@@ -19,10 +20,12 @@ const renderApp = async () => {
 	);
 	root.render(
 		<StoreProvider>
-			<ThemeProvider attribute="class">
+			<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
 				<UserPreferencesSync />
 				<TooltipProvider>
-					<RouterProvider router={router} />
+					<ConfirmProvider>
+						<RouterProvider router={router} />
+					</ConfirmProvider>
 				</TooltipProvider>
 			</ThemeProvider>
 		</StoreProvider>

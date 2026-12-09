@@ -9,7 +9,8 @@ import type {
 } from "../model/types"
 
 export function buildBoardWsUrl(boardId: number) {
-    const httpBase = import.meta.env.VITE_SERVER_ENDPOINT.replace(/\/$/, "")
+    const httpBase = (import.meta.env.VITE_SERVER_ENDPOINT || window.location.origin)
+        .replace(/\/$/, "")
     const wsBase = httpBase.replace(/^http/, "ws")
     return `${wsBase}/api/board/${boardId}/ws`
 }

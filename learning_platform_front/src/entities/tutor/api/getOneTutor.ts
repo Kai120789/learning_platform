@@ -8,6 +8,13 @@ export type GetOneTutorRequest = {
     purpose?: "profile" | "teaching"
 }
 
+export async function fetchTutorProfile(tutorId: number, signal?: AbortSignal) {
+    const { data } = await $api.get<OneTutorResponse | null>(
+        `${import.meta.env.VITE_SERVER_ENDPOINT}/api/tutor/${tutorId}`, { signal },
+    )
+    return data
+}
+
 export const getOneTutor = createAsyncThunk<
     OneTutorResponse,
     GetOneTutorRequest,
@@ -16,13 +23,11 @@ export const getOneTutor = createAsyncThunk<
     "getOneTutor",
     async ({ tutorId }, { rejectWithValue }) => {
         try {
-            const response = await $api.get<OneTutorResponse | null>(
-                `${import.meta.env.VITE_SERVER_ENDPOINT}/api/tutor/${tutorId}`,
-            )
-            if (!response.data?.tutor_info?.tutor) {
+            const data = await fetchTutorProfile(tutorId)
+            if (!data?.tutor_info?.tutor) {
                 return rejectWithValue("Репетитор не найден")
             }
-            return response.data
+            return data
         } catch (error) {
             if (axios.isAxiosError(error)) {
                 return rejectWithValue(error.response?.data ?? error.message)

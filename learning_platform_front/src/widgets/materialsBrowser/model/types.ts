@@ -12,8 +12,6 @@ export type MaterialsTarget =
     | { kind: "folder"; folder: MaterialFolderData }
     | { kind: "material"; file: MaterialData }
 
-export type MaterialsMovingItem = MaterialsTarget
-
 export type MaterialsSelection = {
     folders: Set<number>
     materials: Set<number>
@@ -23,13 +21,20 @@ export type MaterialsViewProps = {
     folders: MaterialFolderData[]
     files: MaterialData[]
     canEdit: boolean
-    selectionMode: boolean
     selection: MaterialsSelection
-    movingItem: MaterialsMovingItem | null
+    selectionActive: boolean
     onOpenFolder: (folder: MaterialFolderData) => void
     onOpenFile: (file: MaterialData) => void
     onToggleSelect: (target: MaterialsTarget) => void
+    onToggleAll: () => void
     onItemAction: (target: MaterialsTarget, action: MaterialItemAction) => void
+}
+
+export type UploadItem = {
+    id: string
+    file: File
+    folderId: number | null
+    status: "queued" | "uploading" | "done" | "error"
 }
 
 export type { MaterialMediaKind, MaterialItemAction }

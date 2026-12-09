@@ -15,7 +15,7 @@ export const getAllSubjects = createAsyncThunk<
                 `${import.meta.env.VITE_SERVER_ENDPOINT}/api/subject`,
             )
 
-            return response.data
+            return response.data ?? []
         } catch (error) {
             if (axios.isAxiosError(error)) {
                 return rejectWithValue(

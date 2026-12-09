@@ -1,5 +1,5 @@
 import { useBoardSocket, type BoardItem } from "@/entities/board"
-import { getRouteBoards, getRouteSchedule } from "@/app/router/routePaths"
+import { getRouteBoards, getRouteLesson, getRouteSchedule } from "@/app/router/routePaths"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { getUserFullData, getUsersShortInfo, useCanEdit, type UserShortInfo } from "@/entities/user"
 import { cn } from "@/shared/lib/utils"
@@ -24,6 +24,10 @@ import {
     PanelLeft,
     PanelRight,
     Pencil,
+    Redo2,
+    Undo2,
+    WifiOff,
+    Loader2,
     SendToBack,
     Slash,
     Square,
@@ -32,9 +36,10 @@ import {
     Type,
     type LucideIcon,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Link, useNavigate, useParams } from "react-router-dom"
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
+import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
 import { nextZIndex, restack, roundItem, type BoardTool, type StackMove } from "../lib/items"
 import { BoardCanvas } from "./BoardCanvas"
 
@@ -98,39 +103,90 @@ const toolByKey: Record<string, BoardTool> = {
     t: "text",
 }
 
+type HistoryOp = { type: "add" | "update"; item: BoardItem } | { type: "delete"; ids: string[] }
+type HistoryEntry = { undo: HistoryOp[]; redo: HistoryOp[] }
+const HISTORY_LIMIT = 100
+
 export default function BoardPage() {
+    const { boardId } = useParams()
+    return <BoardSession key={boardId} boardId={Number(boardId)} />
+}
+
+function BoardSession({ boardId }: { boardId: number }) {
     const { t } = useTranslation()
-    const { boardId: rawBoardId } = useParams()
-    const boardId = Number(rawBoardId)
     const boardReady = Number.isInteger(boardId) && boardId > 0
     const navigate = useNavigate()
     const canEdit = useCanEdit()
     const userData = useAppSelector(getUserFullData)
     const userId = userData?.user.userID ?? 0
-    const { items, presenceIds, presenceSeen, send } = useBoardSocket(boardReady ? boardId : 0)
+    const { items, presenceIds, presenceSeen, send, status, reconnect } = useBoardSocket(boardReady ? boardId : 0)
+    const [searchParams] = useSearchParams()
+    const fromLesson = Number(searchParams.get("lesson")) || null
+    useDocumentTitle(t("board.title", { defaultValue: t("tabs.board") }))
+    // Retry the socket on its own while the connection is down.
+    useEffect(() => {
+        if (status !== "closed" || !boardReady) return
+        const id = window.setTimeout(reconnect, 5000)
+        return () => window.clearTimeout(id)
+    }, [boardReady, reconnect, status])
     const [people, setPeople] = useState<UserShortInfo[] | null>(null)
-    const peopleRequest = useRef(0)
     const [tool, setTool] = useState<BoardTool>("select")
     const [color, setColor] = useState("#111827")
     const [fill, setFill] = useState("#dbeafe")
-    const [text, setText] = useState("Текст")
+    const [text, setText] = useState(() => t("v2.board.defaultText"))
     const [imageUrl, setImageUrl] = useState("")
-    const [selectedIds, setSelectedIds] = useState<string[]>([])
+    const [selection, setSelectedIds] = useState<string[]>([])
+    const undoStack = useRef<HistoryEntry[]>([])
+    const redoStack = useRef<HistoryEntry[]>([])
+    const [historyCounts, setHistoryCounts] = useState({ undo: 0, redo: 0 })
+    const syncCounts = () => setHistoryCounts({ undo: undoStack.current.length, redo: redoStack.current.length })
+
+    const record = useCallback((entry: HistoryEntry) => {
+        undoStack.current = [...undoStack.current.slice(-HISTORY_LIMIT + 1), entry]
+        redoStack.current = []
+        syncCounts()
+    }, [])
+
+    const applyOps = useCallback((ops: HistoryOp[]) => {
+        let ok = true
+        for (const op of ops) {
+            const sent = op.type === "delete"
+                ? send({ envelope: { type: "delete", board_id: boardId, version: 0 }, object_ids: op.ids })
+                : send({ envelope: { type: op.type, board_id: boardId, version: 0 }, item: roundItem(op.item) })
+            ok = ok && sent
+        }
+        return ok
+    }, [boardId, send])
+
+    const undo = useCallback(() => {
+        const entry = undoStack.current[undoStack.current.length - 1]
+        if (!entry || !applyOps(entry.undo)) return
+        undoStack.current = undoStack.current.slice(0, -1)
+        redoStack.current = [...redoStack.current, entry]
+        setSelectedIds([])
+        syncCounts()
+    }, [applyOps])
+
+    const redo = useCallback(() => {
+        const entry = redoStack.current[redoStack.current.length - 1]
+        if (!entry || !applyOps(entry.redo)) return
+        redoStack.current = redoStack.current.slice(0, -1)
+        undoStack.current = [...undoStack.current, entry]
+        syncCounts()
+    }, [applyOps])
+
     const [dock, setDock] = useState<ToolDock>(() => readDock())
     const [background, setBackground] = useState<BoardBackground>(() => readBackground())
+    const selectedIds = selection.filter(id => items.some(item => item.object_id === id))
     const selectedIdsRef = useRef(selectedIds)
-    selectedIdsRef.current = selectedIds
     const itemsRef = useRef(items)
-    itemsRef.current = items
+    useLayoutEffect(() => {
+        selectedIdsRef.current = selectedIds
+        itemsRef.current = items
+    }, [selectedIds, items])
     const selectedItems = items.filter((item) => selectedIds.includes(item.object_id))
     const selected = selectedItems.length === 1 ? selectedItems[0] : undefined
 
-    useEffect(() => {
-        setSelectedIds((prev) => {
-            const next = prev.filter((id) => items.some((item) => item.object_id === id))
-            return next.length === prev.length ? prev : next
-        })
-    }, [items])
 
     useEffect(() => {
         if (boardReady) return
@@ -138,33 +194,34 @@ export default function BoardPage() {
     }, [boardReady, canEdit, navigate])
 
     useEffect(() => {
-        if (!presenceSeen) {
-            setPeople(null)
-            return
-        }
         const ids = presenceIds
-        if (ids.length === 0) {
-            setPeople([])
-            return
-        }
+        if (!presenceSeen || !ids.length) return
         const requested = userId > 0 && !ids.includes(userId) ? [...ids, userId] : ids
-        const current = ++peopleRequest.current
+        let active = true
         getUsersShortInfo(requested)
             .then((users) => {
-                if (current !== peopleRequest.current) return
+                if (!active) return
                 const allowed = new Set(ids)
                 setPeople(users.filter((user) => allowed.has(user.id)))
             })
             .catch(() => undefined)
+        return () => { active = false }
     }, [presenceIds, presenceSeen, userId])
 
     const sendItem = (type: "add" | "update", item: BoardItem) => {
         const stamped = type === "add" ? { ...item, z_index: nextZIndex(itemsRef.current) } : item
+        const previous = itemsRef.current.find((existing) => existing.object_id === item.object_id)
         const ok = send({
             envelope: { type, board_id: boardId, version: 0 },
             item: roundItem(stamped),
         })
-        if (ok && type === "add") setSelectedIds([item.object_id])
+        if (ok && type === "add") {
+            setSelectedIds([item.object_id])
+            record({ undo: [{ type: "delete", ids: [item.object_id] }], redo: [{ type: "add", item: stamped }] })
+        }
+        if (ok && type === "update" && previous) {
+            record({ undo: [{ type: "update", item: previous }], redo: [{ type: "update", item: stamped }] })
+        }
         return ok
     }
 
@@ -181,17 +238,25 @@ export default function BoardPage() {
             ids.push(item.object_id)
             known.push(stamped)
         }
-        if (ids.length) setSelectedIds(ids)
+        if (ids.length) {
+            setSelectedIds(ids)
+            const added = known.filter((item) => ids.includes(item.object_id))
+            record({ undo: [{ type: "delete", ids }], redo: added.map((item) => ({ type: "add" as const, item })) })
+        }
     }
 
     const remove = useCallback((objectIds: string[]) => {
         if (!objectIds.length) return
+        const removed = itemsRef.current.filter((item) => objectIds.includes(item.object_id))
         const ok = send({
             envelope: { type: "delete", board_id: boardId, version: 0 },
             object_ids: objectIds,
         })
-        if (ok) setSelectedIds([])
-    }, [send, boardId])
+        if (ok) {
+            setSelectedIds([])
+            record({ undo: removed.map((item) => ({ type: "add" as const, item })), redo: [{ type: "delete", ids: objectIds }] })
+        }
+    }, [send, boardId, record])
 
     const paintSelected = (patch: Partial<BoardItem>) => {
         selectedItems.forEach((item) => sendItem("update", { ...item, ...patch }))
@@ -200,18 +265,39 @@ export default function BoardPage() {
     const arrange = useCallback((move: StackMove) => {
         const ids = selectedIdsRef.current
         if (!ids.length) return
-        restack(itemsRef.current, ids, move).forEach((item) => {
+        const changed = restack(itemsRef.current, ids, move)
+        const before = changed
+            .map((item) => itemsRef.current.find((existing) => existing.object_id === item.object_id))
+            .filter((item): item is BoardItem => Boolean(item))
+        changed.forEach((item) => {
             send({
                 envelope: { type: "update", board_id: boardId, version: 0 },
                 item: roundItem(item),
             })
         })
-    }, [send, boardId])
+        if (changed.length) {
+            record({
+                undo: before.map((item) => ({ type: "update" as const, item })),
+                redo: changed.map((item) => ({ type: "update" as const, item })),
+            })
+        }
+    }, [send, boardId, record])
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             const target = event.target
             if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+                event.preventDefault()
+                if (event.shiftKey) redo()
+                else undo()
+                return
+            }
+            if (event.ctrlKey && event.key.toLowerCase() === "y") {
+                event.preventDefault()
+                redo()
+                return
+            }
             const nextTool = toolByKey[event.key.toLowerCase()]
             if (nextTool && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
                 setTool(nextTool)
@@ -240,7 +326,7 @@ export default function BoardPage() {
 
         window.addEventListener("keydown", onKeyDown)
         return () => window.removeEventListener("keydown", onKeyDown)
-    }, [remove, arrange])
+    }, [remove, arrange, undo, redo])
 
     const placeDock = (next: ToolDock) => {
         setDock(next)
@@ -264,7 +350,7 @@ export default function BoardPage() {
             surname: userData?.userInfo.surname ?? "",
         }
         : null
-    const shownPeople = people ?? (selfPerson ? [selfPerson] : [])
+    const shownPeople = presenceSeen ? (people ?? []).filter(person => presenceIds.includes(person.id)) : (selfPerson ? [selfPerson] : [])
 
     const showText = tool === "text" || selected?.type === "TEXT"
     const showImage = tool === "image" || selected?.type === "IMAGE"
@@ -294,16 +380,61 @@ export default function BoardPage() {
                         setTool("select")
                     }}
                     background={background}
+                    textEditLabel={t("v2.board.editText")}
                 />
 
                 <div className="pointer-events-none absolute inset-x-0 top-0 z-20 p-3">
-                    <Link
-                        to={canEdit ? getRouteBoards() : getRouteSchedule()}
-                        className="pointer-events-auto flex h-10 w-max items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm shadow-lg hover:bg-accent"
-                    >
-                        <ArrowLeft className="size-4" />
-                        {t("board.back")}
-                    </Link>
+                    <div className="pointer-events-auto flex w-max items-center gap-2">
+                        <Link
+                            to={fromLesson ? getRouteLesson(fromLesson) : canEdit ? getRouteBoards() : getRouteSchedule()}
+                            className="flex h-10 items-center gap-2 rounded-xl border border-border bg-background px-3 text-sm shadow-lg hover:bg-accent"
+                        >
+                            <ArrowLeft className="size-4" />
+                            {fromLesson ? t("v2.board.backToLesson") : t("board.back")}
+                        </Link>
+                        <div className="flex h-10 items-center rounded-xl border border-border bg-background px-1 shadow-lg">
+                            <Tooltip>
+                                <TooltipTrigger
+                                    type="button"
+                                    aria-label={t("v2.board.undo")}
+                                    disabled={historyCounts.undo === 0}
+                                    onClick={undo}
+                                    className="flex size-8 items-center justify-center rounded-lg hover:bg-accent disabled:opacity-40"
+                                >
+                                    <Undo2 className="size-4" />
+                                </TooltipTrigger>
+                                <TooltipContent side="bottom" sideOffset={8}>{t("v2.board.undo")} · ⌘Z</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                                <TooltipTrigger
+                                    type="button"
+                                    aria-label={t("v2.board.redo")}
+                                    disabled={historyCounts.redo === 0}
+                                    onClick={redo}
+                                    className="flex size-8 items-center justify-center rounded-lg hover:bg-accent disabled:opacity-40"
+                                >
+                                    <Redo2 className="size-4" />
+                                </TooltipTrigger>
+                                <TooltipContent side="bottom" sideOffset={8}>{t("v2.board.redo")} · ⇧⌘Z</TooltipContent>
+                            </Tooltip>
+                        </div>
+                    </div>
+                    {status !== "open" && (
+                        <div
+                            role="status"
+                            className="pointer-events-auto absolute top-16 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-xl bg-[var(--status-warn-bg)] px-4 py-2 text-sm font-medium text-[var(--status-warn-fg)] shadow-lg"
+                        >
+                            {status === "connecting"
+                                ? <><Loader2 className="size-4 animate-spin" />{t("v2.board.connecting")}</>
+                                : <>
+                                    <WifiOff className="size-4" />
+                                    {t("v2.board.offline")}
+                                    <button type="button" onClick={reconnect} className="rounded-md border border-current/30 px-2 py-1 text-xs font-semibold hover:bg-background/40">
+                                        {t("v2.board.reconnect")}
+                                    </button>
+                                </>}
+                        </div>
+                    )}
                     <BoardPeople people={shownPeople} selfId={userId} youLabel={t("board.you")} />
 
                     {selectedIds.length > 0 && (
@@ -376,7 +507,7 @@ export default function BoardPage() {
                         </div>
                     )}
                 <aside className={cn(
-                    "flex gap-1 rounded-2xl border border-border bg-background p-1.5 shadow-lg",
+                    "flex gap-1 rounded-xl border border-border bg-background p-1.5 shadow-lg",
                     dock === "bottom" ? "flex-row" : "flex-col",
                 )}>
                     {tools.map((oneTool) => {
@@ -563,7 +694,7 @@ function ColorDock({
 
     return (
         <div className={cn(
-            "flex rounded-2xl border border-border bg-background p-1.5 shadow-lg",
+            "flex rounded-xl border border-border bg-background p-1.5 shadow-lg",
             vertical ? "flex-col items-center gap-1" : "flex-row items-center gap-1",
         )}>
             <ColorPicker label={strokeLabel} value={stroke} colors={strokePalette} side={side} onChange={onStroke} />
