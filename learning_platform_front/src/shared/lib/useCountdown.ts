@@ -1,3 +1,4 @@
+import { translate } from "@/shared/lib/translate"
 import { useEffect, useState } from "react"
 
 function pad(value: number) {
@@ -12,7 +13,7 @@ export function formatCountdown(ms: number) {
     const seconds = totalSeconds % 60
 
     if (days > 0) {
-        return `${days}д ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+        return translate("interface.time.d", { v1: days, v2: pad(hours), v3: pad(minutes), v4: pad(seconds) })
     }
     return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
 }

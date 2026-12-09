@@ -1,3 +1,4 @@
+import { translate } from "@/shared/lib/translate"
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { $api } from '@/app/providers/storeProvider/config/api';
 import type { UserSettingsRequest, UserSettingsResponse } from '../types/types';
@@ -24,7 +25,7 @@ export const updateUserSettings = createAsyncThunk<
                 );
             }
 
-            return rejectWithValue("Неизвестная ошибка");
+            return rejectWithValue(translate("interface.errors.unknownError"));
         }
     }
 )

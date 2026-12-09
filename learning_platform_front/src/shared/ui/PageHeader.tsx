@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { ChevronRight } from "lucide-react"
@@ -17,12 +18,13 @@ type PageHeaderProps = {
 }
 
 export function PageHeader({ title, description, eyebrow, actions, breadcrumbs, documentTitle, className }: PageHeaderProps) {
+    const { t } = useTranslation()
     useDocumentTitle(documentTitle ?? (typeof title === "string" ? title : undefined))
 
     return (
         <header className={cn("animate-rise space-y-3", className)}>
             {breadcrumbs && breadcrumbs.length > 0 && (
-                <nav aria-label="Навигация по разделу" className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
+                <nav aria-label={t("interface.common.sectionNavigation")} className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
                     {breadcrumbs.map((crumb, index) => (
                         <span key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-1">
                             {index > 0 && <ChevronRight className="size-3.5 shrink-0 opacity-60" aria-hidden />}

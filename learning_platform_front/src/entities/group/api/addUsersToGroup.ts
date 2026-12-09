@@ -1,3 +1,4 @@
+import { translate } from "@/shared/lib/translate"
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { $api } from '@/app/providers/storeProvider/config/api';
 import axios from 'axios';
@@ -28,7 +29,7 @@ export const addUsersToGroup = createAsyncThunk<
                 );
             }
 
-            return rejectWithValue("Неизвестная ошибка");
+            return rejectWithValue(translate("interface.errors.unknownError"));
         }
     }
 )

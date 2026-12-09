@@ -1,3 +1,5 @@
+import { subjectTitle } from "@/entities/subject/lib/subjectLabel"
+import { useTranslation } from "react-i18next"
 import { useState } from "react"
 import { addDays, format } from "date-fns"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
@@ -12,6 +14,7 @@ import { NativeSelect } from "@/shared/ui/NativeSelect"
 import { Textarea } from "@/shared/ui/Textarea"
 
 export function CreateHomeworkDialog({ open, onOpenChange, onCreate }: { open: boolean; onOpenChange: (open: boolean) => void; onCreate: (item: Homework) => void }) {
+    const { t } = useTranslation()
     const groups = useAppSelector(getAllGroups) ?? []
     const dispatch = useAppDispatch()
     const [title, setTitle] = useState("")
@@ -23,17 +26,17 @@ export function CreateHomeworkDialog({ open, onOpenChange, onCreate }: { open: b
     const submit = (event: React.FormEvent) => {
         event.preventDefault()
         const next: typeof errors = {}
-        if (!title.trim()) next.title = "Введите название"
-        if (!groupId) next.group = "Выберите группу"
+        if (!title.trim()) next.title = t("interface.homework.enterATitle")
+        if (!groupId) next.group = t("interface.homework.chooseAGroup")
         setErrors(next)
         if (Object.keys(next).length) return
         const group = groups.find((item) => String(item.id) === groupId)!
         onCreate({
-            id: Date.now(), title: title.trim(), subjectId: group.subject.id, subject: group.subject.title, group: group.title,
+            id: Date.now(), title: title.trim(), subjectId: group.subject.id, subject: subjectTitle(group.subject.title), group: group.title,
             dueAt: new Date(`${due}T20:00:00`).toISOString(), status: "assigned", tasks: 10, done: 0, submitted: 0, total: group.users?.length ?? 0,
-            description: text.trim() || "Без описания", attachments: [],
+            description: text.trim() || t("interface.homework.noDescription"), attachments: [],
         })
-        dispatch(notificationActions.addNotification({ message: `Задание выдано группе «${group.title}»`, type: "success" }))
+        dispatch(notificationActions.addNotification({ message: t("interface.homework.assignmentGivenTo", { v1: group.title }), type: "success" }))
         onOpenChange(false)
         setTitle(""); setText(""); setGroupId("")
     }
@@ -42,36 +45,36 @@ export function CreateHomeworkDialog({ open, onOpenChange, onCreate }: { open: b
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>Новое задание</DialogTitle>
-                    <DialogDescription>Ученики увидят его на главной и в разделе «Задания».</DialogDescription>
+                    <DialogTitle>{t("interface.homework.newAssignment")}</DialogTitle>
+                    <DialogDescription>{t("interface.homework.studentsCanFindItOnTheir")}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} noValidate className="space-y-4">
                     <div className="space-y-1.5">
-                        <label htmlFor="hw-title" className="text-sm font-medium">Название</label>
-                        <Input id="hw-title" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={Boolean(errors.title)} placeholder="Например: Задачи на проценты" />
+                        <label htmlFor="hw-title" className="text-sm font-medium">{t("interface.homework.title")}</label>
+                        <Input id="hw-title" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={Boolean(errors.title)} placeholder={t("interface.homework.examplePercentageProblems")} />
                         {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
-                            <label htmlFor="hw-group" className="text-sm font-medium">Группа</label>
+                            <label htmlFor="hw-group" className="text-sm font-medium">{t("interface.homework.group")}</label>
                             <NativeSelect id="hw-group" value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-invalid={Boolean(errors.group)}>
-                                <option value="" disabled>Выберите</option>
+                                <option value="" disabled>{t("interface.homework.select")}</option>
                                 {groups.map((group) => <option key={group.id} value={group.id}>{group.title}</option>)}
                             </NativeSelect>
                             {errors.group && <p className="text-xs text-destructive">{errors.group}</p>}
                         </div>
                         <div className="space-y-1.5">
-                            <label htmlFor="hw-due" className="text-sm font-medium">Сдать до</label>
+                            <label htmlFor="hw-due" className="text-sm font-medium">{t("interface.homework.dueDate")}</label>
                             <Input id="hw-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
                         </div>
                     </div>
                     <div className="space-y-1.5">
-                        <label htmlFor="hw-text" className="text-sm font-medium">Условие <span className="font-normal text-muted-foreground">(необязательно)</span></label>
-                        <Textarea id="hw-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-28" placeholder="Что сделать и в каком виде сдать" />
+                        <label htmlFor="hw-text" className="text-sm font-medium">{t("interface.homework.instructions")}<span className="font-normal text-muted-foreground">{t("interface.homework.optional")}</span></label>
+                        <Textarea id="hw-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-28" placeholder={t("interface.homework.describeTheTaskAndHowTo")} />
                     </div>
                     <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Отмена</Button>
-                        <Button type="submit">Выдать задание</Button>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("interface.homework.cancel")}</Button>
+                        <Button type="submit">{t("interface.homework.assign")}</Button>
                     </div>
                 </form>
             </DialogContent>

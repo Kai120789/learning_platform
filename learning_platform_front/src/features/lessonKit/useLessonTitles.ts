@@ -1,3 +1,4 @@
+import { subjectTitle } from "@/entities/subject/lib/subjectLabel"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { useCallback, useMemo } from "react"
 import { useTranslation } from "react-i18next"
@@ -56,7 +57,7 @@ export function useLessonTitles() {
             const groupSet = new Set((group.users ?? []).map((user) => user.id))
             if (groupSet.size === 0) continue
             if (sameSet(groupSet, lessonSet)) {
-                return { title: `${group.subject.title} · ${group.title}`, group, exactGroup: true, people }
+                return { title: `${subjectTitle(group.subject.title)} · ${group.title}`, group, exactGroup: true, people }
             }
             if (!partial && lessonSet.size >= 2 && [...lessonSet].every((id) => groupSet.has(id))) {
                 partial = group
@@ -66,7 +67,7 @@ export function useLessonTitles() {
         if (partial) {
             return {
                 title: t("v2.lesson.partOfGroup", {
-                    subject: partial.subject.title,
+                    subject: subjectTitle(partial.subject.title),
                     group: partial.title,
                     count: lessonSet.size,
                     total: partial.users?.length ?? 0,

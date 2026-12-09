@@ -1,5 +1,6 @@
+import { getIntlLocale } from "@/shared/lib/dateLocale"
 import { useTranslation } from "react-i18next"
-import { mockPractices } from "@/shared/demo/practices"
+import { getSamplePractices } from "@/shared/demo/practices"
 import { Badge } from "@/shared/ui/Badge"
 import {
     Card,
@@ -19,7 +20,7 @@ export default function PracticesPage() {
         <PageContainer>
             <PageHeader title={t("practices.title")} description={t("practices.subtitle")} actions={<PreviewNote />} />
             <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                {mockPractices.map((practice) => {
+                {getSamplePractices(t).map((practice) => {
                     const score = practice.correctAnswersCount != null
                         ? Math.round((practice.correctAnswersCount / practice.exercisesCount) * 100)
                         : null
@@ -44,7 +45,7 @@ export default function PracticesPage() {
                             </CardHeader>
                             <CardContent className="mt-auto space-y-1 text-xs">
                                 <div>
-                                    {t("practices.deadline")}: {new Date(practice.endTime).toLocaleDateString()}
+                                    {t("practices.deadline")}: {new Date(practice.endTime).toLocaleDateString(getIntlLocale())}
                                 </div>
                                 <div>
                                     {t("practices.exercises", { count: practice.exercisesCount })}

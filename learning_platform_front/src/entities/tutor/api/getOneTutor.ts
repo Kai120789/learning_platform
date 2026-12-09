@@ -1,3 +1,4 @@
+import { translate } from "@/shared/lib/translate"
 import { createAsyncThunk } from "@reduxjs/toolkit"
 import { $api } from "@/app/providers/storeProvider/config/api"
 import axios from "axios"
@@ -25,14 +26,14 @@ export const getOneTutor = createAsyncThunk<
         try {
             const data = await fetchTutorProfile(tutorId)
             if (!data?.tutor_info?.tutor) {
-                return rejectWithValue("Репетитор не найден")
+                return rejectWithValue(translate("interface.errors.tutorNotFound"))
             }
             return data
         } catch (error) {
             if (axios.isAxiosError(error)) {
                 return rejectWithValue(error.response?.data ?? error.message)
             }
-            return rejectWithValue("Неизвестная ошибка")
+            return rejectWithValue(translate("interface.errors.unknownError"))
         }
     }
 )

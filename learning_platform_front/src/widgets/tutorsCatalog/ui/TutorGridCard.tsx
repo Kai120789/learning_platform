@@ -1,3 +1,4 @@
+import { subjectLabel } from "@/entities/subject/lib/subjectLabel"
 import { Link } from "react-router-dom"
 import { Send } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -33,7 +34,7 @@ export function TutorGridCard({ tutor }: { tutor: TutorCardData }) {
             <div className="mt-3 flex min-w-0 flex-1 flex-wrap content-start gap-1">
                 {tutor.subjects.map((subject) => (
                     <span key={subject.id} className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">
-                        {subject.title} · {subject.type}
+                        {subjectLabel(subject)}
                     </span>
                 ))}
             </div>

@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react"
+import { subjectLabel, subjectTitle, subjectType } from "@/entities/subject/lib/subjectLabel"
+import { useTranslation } from "react-i18next"
+import { useState } from "react"
 import { Search } from "lucide-react"
 import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { getAllSubjects, getSubjects } from "@/entities/subject"
@@ -13,6 +15,7 @@ import { SubjectTag, subjectColor } from "@/shared/ui/ds"
  * Counters are computed from the groups the current user can see.
  */
 export default function AdminSubjectsPage() {
+    const { t } = useTranslation()
     const dispatch = useAppDispatch()
     const error = useAppSelector(state => state.subject.error)
     const subjects = useAppSelector(getSubjects)
@@ -20,9 +23,9 @@ export default function AdminSubjectsPage() {
     const [query, setQuery] = useState("")
     const [selected, setSelected] = useState<number | null>(null)
 
-    const rows = useMemo(
-        () => (subjects ?? []).filter((subject) => `${subject.title} ${subject.type} ${subject.code}`.toLowerCase().includes(query.trim().toLowerCase())),
-        [subjects, query],
+    const search = query.trim().toLowerCase()
+    const rows = (subjects ?? []).filter((subject) =>
+        `${subjectLabel(subject)} ${subject.title} ${subject.code}`.toLowerCase().includes(search),
     )
 
     if (error && !subjects) return <ErrorState onRetry={() => dispatch(getAllSubjects())} />
@@ -31,15 +34,15 @@ export default function AdminSubjectsPage() {
     return (
         <PageContainer>
             <PageHeader
-                title="Предметы"
-                description={`Справочник предметов и экзаменов — ${subjects.length} шт. Список приходит с сервера; цвет предмета используется во всём интерфейсе.`}
+                title={t("interface.admin.subjects.subjects")}
+                description={t("interface.admin.subjects.subjectsAndExams", { v1: subjects.length })}
             />
             <label className="relative block max-w-sm">
-                <span className="sr-only">Поиск предмета</span>
+                <span className="sr-only">{t("interface.admin.subjects.searchSubjects")}</span>
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск: «физика», «ОГЭ»…" className="pl-9" />
+                <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("interface.admin.subjects.searchBySubjectOrExam")} className="pl-9" />
             </label>
-            {rows.length === 0 ? <EmptyState compact title="Ничего не нашлось" /> : (
+            {rows.length === 0 ? <EmptyState compact title={t("interface.admin.subjects.noMatchesFound")} /> : (
                 <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {rows.map((subject) => {
                         const subjectGroups = groups.filter((group) => group.subject.id === subject.id)
@@ -56,15 +59,15 @@ export default function AdminSubjectsPage() {
                                     <span className="absolute inset-x-0 top-0 h-1" style={{ background: subjectColor(subject.id) }} aria-hidden />
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
-                                            <p className="text-xl leading-tight font-semibold">{subject.title}</p>
-                                            <p className="text-sm text-muted-foreground">{subject.type}</p>
+                                            <p className="text-xl leading-tight font-semibold">{subjectTitle(subject.title)}</p>
+                                            <p className="text-sm text-muted-foreground">{subjectType(subject.type)}</p>
                                         </div>
                                         <SubjectTag id={subject.id} title={subject.code} size="sm" />
                                     </div>
                                     <dl className="grid grid-cols-3 gap-2 border-t border-border pt-4 text-sm">
-                                        <div><dt className="text-xs text-muted-foreground">Групп</dt><dd className="num text-xl font-semibold">{subjectGroups.length}</dd></div>
-                                        <div><dt className="text-xs text-muted-foreground">Репетиторов</dt><dd className="num text-xl font-semibold">{tutors}</dd></div>
-                                        <div><dt className="text-xs text-muted-foreground">Учеников</dt><dd className="num text-xl font-semibold">{students}</dd></div>
+                                        <div><dt className="text-xs text-muted-foreground">{t("interface.admin.subjects.groups")}</dt><dd className="num text-xl font-semibold">{subjectGroups.length}</dd></div>
+                                        <div><dt className="text-xs text-muted-foreground">{t("interface.admin.subjects.tutors")}</dt><dd className="num text-xl font-semibold">{tutors}</dd></div>
+                                        <div><dt className="text-xs text-muted-foreground">{t("interface.admin.subjects.students")}</dt><dd className="num text-xl font-semibold">{students}</dd></div>
                                     </dl>
                                 </button>
                             </li>

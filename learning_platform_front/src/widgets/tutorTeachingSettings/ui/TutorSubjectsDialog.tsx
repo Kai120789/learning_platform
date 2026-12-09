@@ -1,3 +1,4 @@
+import { subjectTitle, subjectType } from "@/entities/subject/lib/subjectLabel"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { SubjectData } from "@/entities/subject"
@@ -64,9 +65,9 @@ export function TutorSubjectsDialog({
                 <Separator className="my-1" />
                 <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
                     {grouped.map(([type, items]) => (
-                        <div key={type} className="space-y-1.5">
+                        <div key={subjectType(type)} className="space-y-1.5">
                             <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                                {type}
+                                {subjectType(type)}
                             </div>
                             <div className="grid grid-cols-2 gap-1.5">
                                 {items.map((subject) => {
@@ -89,7 +90,7 @@ export function TutorSubjectsDialog({
                                                 className="pointer-events-none size-3.5"
                                             />
                                             <span className="truncate text-xs font-medium">
-                                                {subject.title}
+                                                {subjectTitle(subject.title)}
                                             </span>
                                         </button>
                                     )

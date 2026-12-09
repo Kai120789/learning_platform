@@ -1,18 +1,19 @@
+import { getDateLocale } from "@/shared/lib/dateLocale"
+import { translate } from "@/shared/lib/translate"
 import { differenceInCalendarDays, format } from "date-fns"
-import { ru } from "date-fns/locale"
 
 export function dueLabel(iso: string) {
     const days = differenceInCalendarDays(new Date(iso), new Date())
-    if (days < 0) return { text: `просрочено на ${-days} дн.`, tone: "danger" as const }
-    if (days === 0) return { text: "сдать сегодня", tone: "warn" as const }
-    if (days === 1) return { text: "сдать завтра", tone: "warn" as const }
-    return { text: `до ${format(new Date(iso), "d MMMM", { locale: ru })}`, tone: "muted" as const }
+    if (days < 0) return { text: translate("interface.homework.daysOverdue", { v1: -days }), tone: "danger" as const }
+    if (days === 0) return { text: translate("interface.homework.dueToday"), tone: "warn" as const }
+    if (days === 1) return { text: translate("interface.homework.dueTomorrow"), tone: "warn" as const }
+    return { text: translate("interface.homework.until", { v1: format(new Date(iso), "d MMMM", { locale: getDateLocale() }) }), tone: "muted" as const }
 }
 
 export const statusLabel = {
-    assigned: { text: "Нужно сделать", tone: "info" as const },
-    submitted: { text: "Сдано", tone: "muted" as const },
-    review: { text: "На проверке", tone: "warn" as const },
-    returned: { text: "На доработке", tone: "danger" as const },
-    accepted: { text: "Принято", tone: "ok" as const },
+    assigned: { get text() { return translate("interface.homework.toDo") }, tone: "info" as const },
+    submitted: { get text() { return translate("interface.homework.submitted4") }, tone: "muted" as const },
+    review: { get text() { return translate("interface.homework.forReview") }, tone: "warn" as const },
+    returned: { get text() { return translate("interface.homework.needsRevision") }, tone: "danger" as const },
+    accepted: { get text() { return translate("interface.homework.accepted3") }, tone: "ok" as const },
 }

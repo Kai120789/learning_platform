@@ -46,8 +46,8 @@ export function LoginForm() {
     return (
         <div className="space-y-8">
             <div className="space-y-2">
-                <h1 className="font-display text-[28px] leading-tight font-semibold">С возвращением</h1>
-                <p className="text-muted-foreground">Войдите, чтобы открыть расписание и занятия.</p>
+                <h1 className="font-display text-[28px] leading-tight font-semibold">{t("interface.auth.login.welcomeBack")}</h1>
+                <p className="text-muted-foreground">{t("interface.auth.login.signInToViewYourSchedule")}</p>
             </div>
             <form onSubmit={onSubmit} noValidate className="space-y-4">
                 <div className="space-y-1.5">

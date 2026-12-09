@@ -1,3 +1,4 @@
+import { translate } from "@/shared/lib/translate"
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import type { LoginRequestDTO } from '..';
 import { $api } from '@/app/providers/storeProvider/config/api';
@@ -25,7 +26,7 @@ export const login = createAsyncThunk<
                 );
             }
 
-            return rejectWithValue("Неизвестная ошибка");
+            return rejectWithValue(translate("interface.errors.unknownError"));
         }
     }
 )

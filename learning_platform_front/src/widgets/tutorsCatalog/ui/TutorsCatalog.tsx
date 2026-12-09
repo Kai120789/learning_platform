@@ -1,3 +1,4 @@
+import { subjectLabel } from "@/entities/subject/lib/subjectLabel"
 import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { SegmentedControl } from "@/shared/ui/SegmentedControl"
@@ -95,7 +96,7 @@ export function TutorsCatalog() {
                     <option value="">{t("tutors.allSubjects")}</option>
                     {(subjects ?? []).map((subject) => (
                         <option key={subject.id} value={subject.id}>
-                            {subject.title} · {subject.type}
+                            {subjectLabel(subject)}
                         </option>
                     ))}
                 </NativeSelect>

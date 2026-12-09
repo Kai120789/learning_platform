@@ -1,3 +1,4 @@
+import { translate } from "@/shared/lib/translate"
 import { BarChart3, BookOpen, Calendar, ClipboardCheck, Home, LayoutDashboard, Library, Megaphone, PenLine, Shapes, ShieldCheck, ShoppingCart, UserRound, Users, type LucideIcon } from "lucide-react"
 import { UserRoleEnum } from "@/shared/enums/user"
 
@@ -12,40 +13,40 @@ export function navFor(role?: UserRoleEnum | string): NavSection[] {
     const sections: NavSection[] = [
         {
             items: [
-                { to: "/", label: "Главная", icon: Home, end: true },
-                { to: "/schedule", label: "Расписание", icon: Calendar },
-                { to: "/groups", label: "Группы", icon: Users },
-                { to: "/tutors", label: "Репетиторы", icon: UserRound },
+                { to: "/", label: translate("interface.navigation.home"), icon: Home, end: true },
+                { to: "/schedule", label: translate("interface.navigation.schedule"), icon: Calendar },
+                { to: "/groups", label: translate("interface.navigation.groups"), icon: Users },
+                { to: "/tutors", label: translate("interface.navigation.tutors"), icon: UserRound },
             ],
         },
         {
-            title: "Услуги",
+            title: translate("interface.navigation.services"),
             items: [
-                { to: "/services", label: "Предложения", icon: Megaphone },
-                { to: "/orders", label: "Заказы", icon: ShoppingCart },
+                { to: "/services", label: translate("interface.navigation.listings"), icon: Megaphone },
+                { to: "/orders", label: translate("interface.navigation.orders"), icon: ShoppingCart },
             ],
         },
         {
-            title: "Обучение",
+            title: translate("interface.navigation.learning"),
             items: [
-                { to: "/practices", label: "Практика", icon: ClipboardCheck },
-                { to: "/courses", label: "Курсы", icon: Library },
-                { to: "/homework", label: "Задания", icon: ClipboardCheck },
-                { to: "/materials", label: "Материалы", icon: BookOpen },
+                { to: "/practices", label: translate("interface.navigation.practice"), icon: ClipboardCheck },
+                { to: "/courses", label: translate("interface.navigation.courses"), icon: Library },
+                { to: "/homework", label: translate("interface.navigation.assignments"), icon: ClipboardCheck },
+                { to: "/materials", label: translate("interface.navigation.materials"), icon: BookOpen },
                 ...(teaches ? [
-                    { to: "/boards", label: "Доски", icon: PenLine },
-                    { to: "/analytics", label: "Аналитика", icon: BarChart3 },
+                    { to: "/boards", label: translate("interface.navigation.whiteboards"), icon: PenLine },
+                    { to: "/analytics", label: translate("interface.navigation.analytics"), icon: BarChart3 },
                 ] : []),
             ],
         },
     ]
     if (isAdmin) {
         sections.push({
-            title: "Управление",
+            title: translate("interface.navigation.administration"),
             items: [
-                { to: "/admin", label: "Обзор платформы", icon: LayoutDashboard, end: true },
-                { to: "/admin/users", label: "Пользователи", icon: ShieldCheck },
-                { to: "/admin/subjects", label: "Предметы", icon: Shapes },
+                { to: "/admin", label: translate("interface.navigation.platformOverview"), icon: LayoutDashboard, end: true },
+                { to: "/admin/users", label: translate("interface.navigation.users"), icon: ShieldCheck },
+                { to: "/admin/subjects", label: translate("interface.navigation.subjects"), icon: Shapes },
             ],
         })
     }
@@ -53,7 +54,7 @@ export function navFor(role?: UserRoleEnum | string): NavSection[] {
 }
 
 export const roleLabel: Record<string, string> = {
-    STUDENT: "Ученик",
-    TUTOR: "Репетитор",
-    ADMIN: "Администратор",
+    get STUDENT() { return translate("interface.navigation.student") },
+    get TUTOR() { return translate("interface.navigation.tutor") },
+    get ADMIN() { return translate("interface.navigation.administrator") },
 }

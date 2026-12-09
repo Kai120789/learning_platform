@@ -1,3 +1,4 @@
+import { subjectTitle } from "@/entities/subject/lib/subjectLabel"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
@@ -37,7 +38,7 @@ export default function ProfilePage() {
 
     const { name, surname, city, about, avatar } = userData.userInfo
     const fullName = [name, surname].filter(Boolean).join(" ")
-    const subjects = [...new Set(groups.map((group) => group.subject.title))]
+    const subjects = [...new Set(groups.map((group) => subjectTitle(group.subject.title)))]
 
     const tiles = [
         { key: "done", icon: CalendarCheck, label: t("v2.profile.statCompleted"), value: stats.completed.length },

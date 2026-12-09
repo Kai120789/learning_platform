@@ -1,3 +1,5 @@
+import { translate } from "@/shared/lib/translate"
+import { useTranslation } from "react-i18next"
 import { useEffect, useState } from "react"
 import { useAppDispatch } from "@/app/providers/storeProvider/hooks/hooks"
 import { getUsersWithPagination, type GetUsersWithPaginationResponse } from "@/entities/user"
@@ -9,13 +11,14 @@ import { Input } from "@/shared/ui/Input"
 import { EmptyState, ErrorState, ListSkeleton } from "@/shared/ui/States"
 
 const roles = [
-    { id: UserRoleEnum.STUDENT, label: "Ученики" },
-    { id: UserRoleEnum.TUTOR, label: "Репетиторы" },
-    { id: UserRoleEnum.ADMIN, label: "Администраторы" },
+    { id: UserRoleEnum.STUDENT, get label() { return translate("interface.admin.users.students") } },
+    { id: UserRoleEnum.TUTOR, get label() { return translate("interface.admin.users.tutors") } },
+    { id: UserRoleEnum.ADMIN, get label() { return translate("interface.admin.users.administrators") } },
 ]
 const limit = 20
 
 export default function AdminUsersPage() {
+    const { t } = useTranslation()
     const dispatch = useAppDispatch()
     const [role, setRole] = useState(UserRoleEnum.STUDENT)
     const [search, setSearch] = useState("")
@@ -40,10 +43,10 @@ export default function AdminUsersPage() {
 
     return (
         <PageContainer>
-            <PageHeader title="Пользователи" />
-            <Tabs items={roles} label="Роль" value={role} onChange={(value) => { setRole(value); setPage(1) }} />
-            <Input className="max-w-sm" type="search" aria-label="Поиск пользователей" placeholder="Имя, фамилия или Telegram" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
-            {failed ? <ErrorState onRetry={() => setRetry(value => value + 1)} /> : !data ? <ListSkeleton /> : !data.users?.length ? <EmptyState title="Пользователей не найдено" /> : (
+            <PageHeader title={t("interface.admin.users.users")} />
+            <Tabs items={roles} label={t("interface.admin.users.role")} value={role} onChange={(value) => { setRole(value); setPage(1) }} />
+            <Input className="max-w-sm" type="search" aria-label={t("interface.admin.users.searchUsers")} placeholder={t("interface.admin.users.nameSurnameOrTelegram")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} />
+            {failed ? <ErrorState onRetry={() => setRetry(value => value + 1)} /> : !data ? <ListSkeleton /> : !data.users?.length ? <EmptyState title={t("interface.admin.users.noUsersFound")} /> : (
                 <ul className="divide-y divide-border rounded-xl border border-border bg-card">
                     {data.users.map(user => (
                         <li key={user.id} className="flex items-center gap-3 px-5 py-3">
@@ -55,9 +58,9 @@ export default function AdminUsersPage() {
                 </ul>
             )}
             {data && (page > 1 || data.count > limit) && <div className="flex items-center gap-3">
-                <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Назад</Button>
+                <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>{t("interface.admin.users.back")}</Button>
                 <span>{page} / {Math.max(1, Math.ceil(data.count / limit))}</span>
-                <Button variant="outline" disabled={page * limit >= data.count} onClick={() => setPage(page + 1)}>Далее</Button>
+                <Button variant="outline" disabled={page * limit >= data.count} onClick={() => setPage(page + 1)}>{t("interface.admin.users.next")}</Button>
             </div>}
         </PageContainer>
     )

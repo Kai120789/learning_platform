@@ -1,3 +1,4 @@
+import { subjectTitle, subjectType } from "@/entities/subject/lib/subjectLabel"
 type NamedPerson = {
     name: string
     surname: string
@@ -19,6 +20,6 @@ export function formatTutorSubject(subject: { title?: string; type?: string }) {
     const title = subject.title?.trim()
     const type = subject.type?.trim()
     if (!title) return ""
-    if (!type) return title
-    return `${title} · ${type}`
+    if (!type) return subjectTitle(title)
+    return `${subjectTitle(title)} · ${subjectType(type)}`
 }

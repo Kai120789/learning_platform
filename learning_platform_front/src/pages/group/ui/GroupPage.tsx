@@ -1,3 +1,4 @@
+import { subjectTitle } from "@/entities/subject/lib/subjectLabel"
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
@@ -83,7 +84,7 @@ export default function GroupPage() {
                 title={
                     <span className="flex flex-wrap items-center gap-2">
                         {group.title}
-                        <span className="rounded-md bg-muted px-2 py-0.5 text-sm font-medium text-muted-foreground">{group.subject.title}</span>
+                        <span className="rounded-md bg-muted px-2 py-0.5 text-sm font-medium text-muted-foreground">{subjectTitle(group.subject.title)}</span>
                     </span>
                 }
                 documentTitle={group.title}

@@ -1,3 +1,5 @@
+import { subjectTitle } from "@/entities/subject/lib/subjectLabel"
+import { useTranslation } from "react-i18next"
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { ArrowRight, CornerDownLeft, Search, Users, UserRound } from "lucide-react"
@@ -11,6 +13,7 @@ import { navFor } from "../model/nav"
 type Item = { id: string; label: string; hint?: string; group: string; to: string; icon: React.ComponentType<{ className?: string }> }
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+    const { t } = useTranslation()
     const navigate = useNavigate()
     const user = useAppSelector(getUserFullData)
     const storedGroups = useAppSelector(getAllGroups)
@@ -20,17 +23,17 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
     const items = useMemo<Item[]>(() => {
         const pages = navFor(user?.user.role).flatMap((section) => section.items).map((item) => ({
-            id: `p-${item.to}`, label: item.label, group: "Разделы", to: item.to, icon: item.icon,
+            id: `p-${item.to}`, label: item.label, group: t("interface.navigation.pages"), to: item.to, icon: item.icon,
         }))
         const groupItems = groups.map((group) => ({
-            id: `g-${group.id}`, label: group.title, hint: group.subject.title, group: "Группы", to: `/groups/${group.id}`, icon: Users,
+            id: `g-${group.id}`, label: group.title, hint: subjectTitle(group.subject.title), group: t("interface.navigation.groups"), to: `/groups/${group.id}`, icon: Users,
         }))
         const seen = new Set<number>()
         const people = groups.flatMap((group) => (group.users ?? []).filter((person) => !seen.has(person.id) && seen.add(person.id)).map((person) => ({
-            id: `u-${person.id}`, label: `${person.name} ${person.surname}`, hint: group.title, group: "Ученики", to: `/groups/${group.id}`, icon: UserRound,
+            id: `u-${person.id}`, label: `${person.name} ${person.surname}`, hint: group.title, group: t("interface.navigation.students"), to: `/groups/${group.id}`, icon: UserRound,
         })))
         return [...pages, ...groupItems, ...people]
-    }, [groups, user?.user.role])
+    }, [groups, t, user?.user.role])
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase()
@@ -49,7 +52,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     return (
         <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setQuery("") }}>
             <DialogContent showCloseButton={false} className="top-[18%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl">
-                <DialogTitle className="sr-only">Поиск</DialogTitle>
+                <DialogTitle className="sr-only">{t("interface.navigation.search")}</DialogTitle>
                 <div className="flex items-center gap-3 border-b border-border px-4">
                     <Search className="size-5 text-muted-foreground" aria-hidden />
                     <input
@@ -61,14 +64,14 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                             if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => Math.max(i - 1, 0)) }
                             if (event.key === "Enter") go(filtered[active])
                         }}
-                        placeholder="Раздел, группа или ученик…"
-                        aria-label="Поиск"
+                        placeholder={t("interface.navigation.pageGroupOrStudent")}
+                        aria-label={t("interface.navigation.search")}
                         className="h-14 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
                     />
                     <kbd className="num rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">Esc</kbd>
                 </div>
-                <ul className="max-h-[360px] overflow-y-auto p-2" role="listbox" aria-label="Результаты">
-                    {filtered.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted-foreground">Ничего не нашлось</li>}
+                <ul className="max-h-[360px] overflow-y-auto p-2" role="listbox" aria-label={t("interface.navigation.results")}>
+                    {filtered.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted-foreground">{t("interface.navigation.noMatchesFound")}</li>}
                     {filtered.map((item, index) => {
                         const header = item.group !== lastGroup ? item.group : null
                         lastGroup = item.group

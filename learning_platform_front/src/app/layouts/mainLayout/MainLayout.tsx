@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { useEffect, useRef, useState } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import { useAppDispatch } from "@/app/providers/storeProvider/hooks/hooks"
@@ -20,6 +21,7 @@ function readCollapsed() {
 }
 
 export function MainLayout() {
+    const { t } = useTranslation()
     const dispatch = useAppDispatch()
     const role = useAppSelector(getUserRole)
     const [mobileOpen, setMobileOpen] = useState(false)
@@ -82,9 +84,7 @@ export function MainLayout() {
 
     return (
         <div className="flex min-h-dvh bg-background">
-            <a href="#main" className="sr-only z-50 rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
-                К содержимому
-            </a>
+            <a href="#main" className="sr-only z-50 rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">{t("interface.navigation.skipToContent")}</a>
             <Sidebar className="sticky top-0 hidden h-dvh lg:flex" collapsed={collapsed} onCollapsedChange={setCollapsedStored} />
 
             {/* Content sits in a white rounded panel on the grey canvas; inside it "background" = panel colour */}

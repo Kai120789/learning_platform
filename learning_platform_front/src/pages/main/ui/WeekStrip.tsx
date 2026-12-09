@@ -1,6 +1,7 @@
+import { getDateLocale } from "@/shared/lib/dateLocale"
+import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 import { addDays, format, isSameDay, isToday, startOfDay } from "date-fns"
-import { ru } from "date-fns/locale"
 import { getLessonStart, type LessonData } from "@/entities/lesson"
 import type { LessonInfo } from "@/features/lessonKit"
 import { cn } from "@/shared/lib/utils"
@@ -8,6 +9,7 @@ import { subjectColor } from "@/shared/ui/ds"
 
 /** 7 days ahead; each day lists its lessons as coloured pills. Stacks on mobile. */
 export function WeekStrip({ lessons, describe }: { lessons: LessonData[]; describe: (lesson: LessonData) => LessonInfo }) {
+    const { t } = useTranslation()
     const today = startOfDay(new Date())
     const days = Array.from({ length: 7 }, (_, i) => addDays(today, i))
     return (
@@ -18,7 +20,7 @@ export function WeekStrip({ lessons, describe }: { lessons: LessonData[]; descri
                 return (
                     <div key={day.toISOString()} className={cn("flex min-h-28 flex-col rounded-xl border p-3 sm:min-h-36", current ? "border-primary/35 bg-accent" : "border-border bg-card")}>
                         <p className="flex items-baseline justify-between gap-1 sm:block">
-                            <span className={cn("text-xs capitalize", current ? "font-semibold text-accent-foreground" : "text-muted-foreground")}>{current ? "Сегодня" : format(day, "EEEEEE", { locale: ru })}</span>
+                            <span className={cn("text-xs capitalize", current ? "font-semibold text-accent-foreground" : "text-muted-foreground")}>{current ? t("interface.home.today") : format(day, "EEEEEE", { locale: getDateLocale() })}</span>
                             <span className="num block text-xl leading-tight font-semibold">{format(day, "d")}</span>
                         </p>
                         <div className="mt-2 flex flex-1 flex-col gap-1.5">

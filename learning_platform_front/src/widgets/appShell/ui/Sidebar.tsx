@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { NavLink } from "react-router-dom"
 import { ChevronsLeft, ChevronsRight, X } from "lucide-react"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
@@ -19,6 +20,7 @@ type SidebarProps = {
 }
 
 export function Sidebar({ collapsed = false, onCollapsedChange, onNavigate, onClose, className, id, inert }: SidebarProps) {
+    const { t } = useTranslation()
     const user = useAppSelector(getUserFullData)
     const sections = navFor(user?.user.role)
     const name = [user?.userInfo.name, user?.userInfo.surname].filter(Boolean).join(" ")
@@ -27,7 +29,7 @@ export function Sidebar({ collapsed = false, onCollapsedChange, onNavigate, onCl
         <aside
             id={id}
             inert={inert}
-            aria-label="Главное меню"
+            aria-label={t("interface.navigation.mainMenu")}
             className={cn(
                 "flex h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
                 collapsed ? "w-[66px]" : "w-[248px]",
@@ -37,12 +39,12 @@ export function Sidebar({ collapsed = false, onCollapsedChange, onNavigate, onCl
             <div className="flex h-16 shrink-0 items-center justify-between px-[17px] lg:h-[76px] lg:pt-3">
                 <Logo compact={collapsed} />
                 {onClose && (
-                    <button type="button" onClick={onClose} aria-label="Закрыть меню" className="flex size-10 items-center justify-center rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-hover">
+                    <button type="button" onClick={onClose} aria-label={t("interface.navigation.closeMenu")} className="flex size-10 items-center justify-center rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-hover">
                         <X className="size-5" />
                     </button>
                 )}
                 {onCollapsedChange && !collapsed && !onClose && (
-                    <button type="button" onClick={() => onCollapsedChange(true)} aria-label="Свернуть меню" className="flex size-8 items-center justify-center rounded-lg text-sidebar-foreground/60 hover:bg-sidebar-hover hover:text-sidebar-foreground">
+                    <button type="button" onClick={() => onCollapsedChange(true)} aria-label={t("interface.navigation.collapseMenu")} className="flex size-8 items-center justify-center rounded-lg text-sidebar-foreground/60 hover:bg-sidebar-hover hover:text-sidebar-foreground">
                         <ChevronsLeft className="size-4" />
                     </button>
                 )}
@@ -74,6 +76,7 @@ export function Sidebar({ collapsed = false, onCollapsedChange, onNavigate, onCl
                                 >
                                     {({ isActive }) => (
                                         <>
+                                            {isActive && <span aria-hidden className="pointer-events-none absolute inset-y-1 left-0 w-1 rounded-full bg-sidebar-primary" />}
                                             <item.icon className={cn("size-[18px] shrink-0", isActive ? "text-sidebar-primary" : "opacity-70")} aria-hidden />
                                             {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
                                             {!collapsed && item.badge ? (
@@ -97,7 +100,7 @@ export function Sidebar({ collapsed = false, onCollapsedChange, onNavigate, onCl
 
             <div className="shrink-0 space-y-3 border-t border-sidebar-border p-3">
                 {onCollapsedChange && collapsed && (
-                    <button type="button" onClick={() => onCollapsedChange(false)} aria-label="Развернуть меню" className="flex h-10 w-full items-center justify-center rounded-lg text-sidebar-foreground/60 hover:bg-sidebar-hover hover:text-sidebar-foreground">
+                    <button type="button" onClick={() => onCollapsedChange(false)} aria-label={t("interface.navigation.expandMenu")} className="flex h-10 w-full items-center justify-center rounded-lg text-sidebar-foreground/60 hover:bg-sidebar-hover hover:text-sidebar-foreground">
                         <ChevronsRight className="size-4" />
                     </button>
                 )}

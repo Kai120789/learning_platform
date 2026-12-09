@@ -1,3 +1,4 @@
+import { getIntlLocale } from "@/shared/lib/dateLocale"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Clock, Pencil, Plus, Trash2 } from "lucide-react"
@@ -308,7 +309,7 @@ export function TutorTeachingSettings() {
                                                 ? `@${student.tgUsername}`
                                                 : lastInteractedAt
                                                     ? t("tutors.lastInteracted", {
-                                                        date: new Date(lastInteractedAt).toLocaleDateString(),
+                                                        date: new Date(lastInteractedAt).toLocaleDateString(getIntlLocale()),
                                                     })
                                                     : t("tutors.noUsername")}
                                         </div>

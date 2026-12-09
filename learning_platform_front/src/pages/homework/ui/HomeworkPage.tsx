@@ -1,8 +1,9 @@
+import { useTranslation } from "react-i18next"
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { ClipboardCheck, Plus, Search } from "lucide-react"
 import { useCanEdit } from "@/entities/user"
-import { homework as seed, type Homework } from "@/shared/demo/extras"
+import { getSampleHomework, type Homework } from "@/shared/demo/extras"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
@@ -15,8 +16,10 @@ import { CreateHomeworkDialog } from "./CreateHomeworkDialog"
 type Tab = "active" | "review" | "done"
 
 export default function HomeworkPage() {
+    const { t } = useTranslation()
     const canEdit = useCanEdit()
-    const [items, setItems] = useState<Homework[]>(seed)
+    const [created, setCreated] = useState<Homework[]>([])
+    const items = useMemo(() => [...created, ...getSampleHomework(t)], [created, t])
     const [tab, setTab] = useState<Tab>("active")
     const [query, setQuery] = useState("")
     const [createOpen, setCreateOpen] = useState(false)
@@ -31,36 +34,36 @@ export default function HomeworkPage() {
     return (
         <PageContainer>
             <PageHeader
-                title="Задания"
-                description={canEdit ? "Задания группам, работы на проверке и результаты." : "Что сдать, что на проверке и что уже принято."}
+                title={t("interface.homework.assignments")}
+                description={canEdit ? t("interface.homework.groupAssignmentsSubmissionsToReviewAnd") : t("interface.homework.workToSubmitWorkUnderReview")}
                 actions={
                     <>
                         <PreviewNote />
-                        {canEdit && <Button onClick={() => setCreateOpen(true)}><Plus className="size-4" />Новое задание</Button>}
+                        {canEdit && <Button onClick={() => setCreateOpen(true)}><Plus className="size-4" />{t("interface.homework.newAssignment")}</Button>}
                     </>
                 }
             />
 
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                 <Tabs<Tab>
-                    label="Статус заданий"
+                    label={t("interface.homework.assignmentStatus")}
                     value={tab}
                     onChange={setTab}
                     items={[
-                        { id: "active", label: canEdit ? "Выданы" : "Нужно сделать", count: groups.active.length },
-                        { id: "review", label: "На проверке", count: groups.review.length },
-                        { id: "done", label: "Приняты", count: groups.done.length },
+                        { id: "active", label: canEdit ? t("interface.homework.assigned") : t("interface.homework.toDo"), count: groups.active.length },
+                        { id: "review", label: t("interface.homework.forReview"), count: groups.review.length },
+                        { id: "done", label: t("interface.homework.accepted2"), count: groups.done.length },
                     ]}
                     className="flex-1"
                 />
                 <div className="relative md:w-72">
                     <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по названию" aria-label="Поиск заданий" className="pl-9" />
+                    <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("interface.homework.searchByName")} aria-label={t("interface.homework.searchAssignments")} className="pl-9" />
                 </div>
             </div>
 
             {list.length === 0 ? (
-                <EmptyState icon={<ClipboardCheck />} title={query ? "Ничего не нашлось" : "Здесь пока пусто"} description={tab === "review" ? "Работы появятся, когда ученики начнут сдавать." : undefined} />
+                <EmptyState icon={<ClipboardCheck />} title={query ? t("interface.homework.noMatchesFound") : t("interface.homework.nothingHereYet")} description={tab === "review" ? t("interface.homework.submissionsWillAppearWhenStudentsTurn") : undefined} />
             ) : (
                 <ul className="grid gap-3 md:grid-cols-2">
                     {list.map((item) => {
@@ -80,19 +83,19 @@ export default function HomeworkPage() {
                                     <div className="mt-auto space-y-3">
                                         {canEdit ? (
                                             <div className="flex items-center gap-3">
-                                                <ProgressBar value={item.submitted / item.total} label="Сдали" />
-                                                <span className="num shrink-0 text-xs text-muted-foreground">{item.submitted}/{item.total} сдали</span>
+                                                <ProgressBar value={item.submitted / item.total} label={t("interface.homework.submitted")} />
+                                                <span className="num shrink-0 text-xs text-muted-foreground">{item.submitted}/{item.total}{t("interface.homework.submitted2")}</span>
                                             </div>
                                         ) : item.status === "assigned" ? (
                                             <div className="flex items-center gap-3">
-                                                <ProgressBar value={item.done / item.tasks} label="Выполнено" />
-                                                <span className="num shrink-0 text-xs text-muted-foreground">{item.done}/{item.tasks} задач</span>
+                                                <ProgressBar value={item.done / item.tasks} label={t("interface.homework.completed")} />
+                                                <span className="num shrink-0 text-xs text-muted-foreground">{item.done}/{item.tasks}{t("interface.homework.problems2")}</span>
                                             </div>
                                         ) : null}
                                         <div className="flex items-center justify-between border-t border-border pt-3 text-[13px]">
                                             <span className="text-muted-foreground">{item.group}</span>
                                             <span className={due.tone === "danger" ? "font-medium text-destructive" : due.tone === "warn" ? "font-medium text-[var(--status-warn-fg)]" : "text-muted-foreground"}>
-                                                {item.score ? `оценка ${item.score}/10` : due.text}
+                                                {item.score ? t("interface.homework.grade10", { v1: item.score }) : due.text}
                                             </span>
                                         </div>
                                     </div>
@@ -107,7 +110,7 @@ export default function HomeworkPage() {
                 <CreateHomeworkDialog
                     open={createOpen}
                     onOpenChange={setCreateOpen}
-                    onCreate={(item) => { setItems((prev) => [item, ...prev]); setTab("active") }}
+                    onCreate={(item) => { setCreated((prev) => [item, ...prev]); setTab("active") }}
                 />
             )}
         </PageContainer>

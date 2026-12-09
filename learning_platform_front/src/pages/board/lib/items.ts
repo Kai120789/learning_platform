@@ -1,3 +1,4 @@
+import { translate } from "@/shared/lib/translate"
 import type { BoardItem, BoardPoint, FigureType } from "@/entities/board"
 
 export type BoardTool = "select" | "line" | "pen" | "rect" | "ellipse" | "triangle" | "arrow" | "text" | "image"
@@ -571,7 +572,7 @@ export function itemFromClick(options: {
     imageUrl: string
 }): BoardItem {
     if (options.tool === "text") {
-        const text = options.text.trim() || "Текст"
+        const text = options.text.trim() || translate("interface.board.text")
         return roundItem({
             object_id: crypto.randomUUID(),
             author_id: options.authorId,

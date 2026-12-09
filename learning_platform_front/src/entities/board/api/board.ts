@@ -1,3 +1,4 @@
+import { translate } from "@/shared/lib/translate"
 import { $api } from "@/app/providers/storeProvider/config/api"
 import { createAsyncThunk } from "@reduxjs/toolkit"
 import axios from "axios"
@@ -7,7 +8,7 @@ function rejectMessage(error: unknown) {
     if (axios.isAxiosError(error)) {
         return error.response?.data ?? error.message
     }
-    return "Неизвестная ошибка"
+    return translate("interface.errors.unknownError")
 }
 
 export const getBoard = createAsyncThunk<

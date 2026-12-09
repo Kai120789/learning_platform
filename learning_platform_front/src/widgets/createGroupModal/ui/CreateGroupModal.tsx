@@ -1,3 +1,4 @@
+import { subjectLabel } from "@/entities/subject/lib/subjectLabel"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
@@ -97,7 +98,7 @@ export function CreateGroupModal({ isOpen, setIsOpen }: CreateGroupModalProps) {
                         >
                             <option value="" disabled>{t("v2.groups.chooseSubject")}</option>
                             {subjects.map((subject) => (
-                                <option key={subject.id} value={subject.id}>{subject.title} · {subject.type}</option>
+                                <option key={subject.id} value={subject.id}>{subjectLabel(subject)}</option>
                             ))}
                         </NativeSelect>
                         {errors.subject && <p className="text-xs text-destructive">{errors.subject}</p>}
