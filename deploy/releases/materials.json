@@ -1,0 +1,8 @@
+{
+  "service": "materials",
+  "image": {
+    "repository": "ghcr.io/kai120789/learning-platform-materials",
+    "tag": "4fcad3a7f270c2bd8c43957ec4a9b03fb87ac56b"
+  },
+  "imagePullSecrets": []
+}

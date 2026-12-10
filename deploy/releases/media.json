@@ -1,0 +1,8 @@
+{
+  "service": "media",
+  "image": {
+    "repository": "ghcr.io/kai120789/learning-platform-media",
+    "tag": "90406d9743ef1b4a49f18e3a5e467f7309b19e52"
+  },
+  "imagePullSecrets": []
+}

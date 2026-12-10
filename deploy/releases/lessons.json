@@ -1,0 +1,8 @@
+{
+  "service": "lessons",
+  "image": {
+    "repository": "ghcr.io/kai120789/learning-platform-lessons",
+    "tag": "af0696034b0b83cebb4fdfdac226d788e1b88025"
+  },
+  "imagePullSecrets": []
+}
