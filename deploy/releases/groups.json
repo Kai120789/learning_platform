@@ -2,7 +2,7 @@
   "service": "groups",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-groups",
-    "tag": "defbb672ea59003bf160d2564f85f628a7d24b91"
+    "tag": "975483bc6a6e7c193eb3f0fcd6cfccbeea277ca4"
   },
   "imagePullSecrets": []
 }
