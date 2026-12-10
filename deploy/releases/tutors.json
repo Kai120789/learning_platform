@@ -2,7 +2,7 @@
   "service": "tutors",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-tutors",
-    "tag": "9188cd852072dd0dc4603255123fa49c4126253c"
+    "tag": "975483bc6a6e7c193eb3f0fcd6cfccbeea277ca4"
   },
   "imagePullSecrets": []
 }
