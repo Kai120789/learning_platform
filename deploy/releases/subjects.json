@@ -2,7 +2,7 @@
   "service": "subjects",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-subjects",
-    "tag": "c2d901d4f003ee569bc49c901ea53861418e5143"
+    "tag": "975483bc6a6e7c193eb3f0fcd6cfccbeea277ca4"
   },
   "imagePullSecrets": []
 }
