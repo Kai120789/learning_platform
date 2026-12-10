@@ -2,7 +2,7 @@
   "service": "lessons",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-lessons",
-    "tag": "af0696034b0b83cebb4fdfdac226d788e1b88025"
+    "tag": "975483bc6a6e7c193eb3f0fcd6cfccbeea277ca4"
   },
   "imagePullSecrets": []
 }
