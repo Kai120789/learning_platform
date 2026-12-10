@@ -69,26 +69,12 @@ jobs:
             docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"
 
-  deploy:
+  record-release:
     needs: publish
-    runs-on: [self-hosted, linux, k8s-deploy]
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Deploy frontend with Helm
-        shell: bash
-        env:
-          IMAGE_REPOSITORY: ${{ needs.publish.outputs.repository }}
-          IMAGE_PULL_SECRET: ${{ vars.FRONTEND_IMAGE_PULL_SECRET }}
-        run: |
-          helm_args=()
-          if [[ -n "$IMAGE_PULL_SECRET" ]]; then
-            helm_args+=(--set-string "imagePullSecrets[0].name=$IMAGE_PULL_SECRET")
-          fi
-          helm upgrade --install front ./deploy/charts/go-service \
-            --namespace learning-platform \
-            -f deploy/values/front.yaml \
-            --set-string image.repository="$IMAGE_REPOSITORY" \
-            --set-string image.tag="$GITHUB_SHA" \
-            "${helm_args[@]}" \
-            --wait --timeout 5m
+    permissions:
+      contents: write
+    uses: ./.github/workflows/record-release.yml
+    with:
+      service: front
+      repository: ${{ needs.publish.outputs.repository }}
+      image_pull_secret: ${{ vars.FRONTEND_IMAGE_PULL_SECRET }}

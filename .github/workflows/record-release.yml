@@ -1,0 +1,87 @@
+name: Record image for Argo CD
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        required: true
+        type: string
+      repository:
+        required: true
+        type: string
+      image_pull_secret:
+        type: string
+        default: ''
+
+jobs:
+  record:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Commit image tag to main
+        shell: bash
+        env:
+          SERVICE: ${{ inputs.service }}
+          IMAGE_REPOSITORY: ${{ inputs.repository }}
+          IMAGE_PULL_SECRET: ${{ inputs.image_pull_secret }}
+        run: |
+          release="deploy/releases/$SERVICE.json"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          # Each retry starts from remote main so releases for other services are retained.
+          for attempt in 1 2 3 4 5; do
+            git fetch --no-tags origin refs/heads/main
+            git reset --hard FETCH_HEAD
+            git merge-base --is-ancestor "$GITHUB_SHA" HEAD
+
+            mkdir -p deploy/releases
+            current_release=/dev/null
+            if [[ -f "$release" ]]; then
+              current_release="$release"
+              current_tag=$(jq -er '.image.tag' "$release")
+              if [[ "$current_tag" != "$GITHUB_SHA" && "$current_tag" =~ ^[0-9a-f]{40}$ ]] &&
+                git merge-base --is-ancestor "$GITHUB_SHA" "$current_tag" 2>/dev/null; then
+                echo "A newer release for $SERVICE is already recorded."
+                exit 0
+              fi
+            fi
+
+            jq --slurp --arg service "$SERVICE" --arg repository "$IMAGE_REPOSITORY" \
+              --arg tag "$GITHUB_SHA" --arg pull_secret "$IMAGE_PULL_SECRET" '
+                (.[0] // {}) |
+                .service = $service |
+                .image.repository = $repository |
+                .image.tag = $tag |
+                .imagePullSecrets //= [] |
+                if $pull_secret == "" then .
+                else .imagePullSecrets |= (
+                  [{name: $pull_secret}] + map(select(.name != $pull_secret))
+                )
+                end
+              ' "$current_release" > "$release.tmp"
+            mv "$release.tmp" "$release"
+
+            git add -- "$release"
+            if git diff --cached --quiet; then
+              echo "Release for $SERVICE is already recorded."
+              exit 0
+            fi
+
+            git commit -m "deploy($SERVICE): $GITHUB_SHA"
+            if git push origin HEAD:refs/heads/main; then
+              exit 0
+            fi
+
+            sleep "$((attempt * 2 + RANDOM % 5))"
+          done
+
+          echo "Could not push the release for $SERVICE to main." >&2
+          exit 1

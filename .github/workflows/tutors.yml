@@ -44,6 +44,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      repository: ${{ steps.image.outputs.repository }}
     steps:
       - uses: actions/checkout@v6
 
@@ -55,8 +57,10 @@ jobs:
             docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
 
       - name: Build and publish the Tutors image
+        id: image
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/learning-platform-tutors:$GITHUB_SHA"
+          repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/learning-platform-tutors"
+          image="$repository:$GITHUB_SHA"
 
           docker build \
             --file learning_platform_tutors/build/Dockerfile.release \
@@ -65,8 +69,9 @@ jobs:
             learning_platform_tutors
 
           docker push "$image"
+          printf 'repository=%s\n' "$repository" >> "$GITHUB_OUTPUT"
 
-  deploy:
+  migrate:
     needs: publish
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, k8s-deploy]
@@ -75,6 +80,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Apply Tutors migrations
         run: |
@@ -91,19 +98,12 @@ jobs:
           fi
           kubectl -n data logs "$job"
 
-      - name: Deploy Tutors with Helm
-        env:
-          IMAGE_PULL_SECRET: ${{ vars.TUTORS_IMAGE_PULL_SECRET }}
-        run: |
-          helm_args=()
-          if [[ -n "$IMAGE_PULL_SECRET" ]]; then
-            helm_args+=(--set-string "imagePullSecrets[0].name=$IMAGE_PULL_SECRET")
-          fi
-
-          helm upgrade --install tutors ./deploy/charts/go-service \
-            --namespace learning-platform \
-            -f deploy/values/tutors.yaml \
-            --set-string image.repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/learning-platform-tutors" \
-            --set-string image.tag="$GITHUB_SHA" \
-            "${helm_args[@]}" \
-            --wait --timeout 5m
+  record-release:
+    needs: [publish, migrate]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/record-release.yml
+    with:
+      service: tutors
+      repository: ${{ needs.publish.outputs.repository }}
+      image_pull_secret: ${{ vars.TUTORS_IMAGE_PULL_SECRET }}

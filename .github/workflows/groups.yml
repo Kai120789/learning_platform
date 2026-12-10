@@ -15,7 +15,7 @@ jobs:
   ci:
     uses: ./.github/workflows/go-service.yml
     permissions:
-      contents: read
+      contents: write
       packages: write
     with:
       service: groups

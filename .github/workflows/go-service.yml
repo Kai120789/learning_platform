@@ -80,9 +80,9 @@ jobs:
           docker push "$image"
           printf 'repository=%s\n' "$repository" >> "$GITHUB_OUTPUT"
 
-  deploy:
+  migrate:
     needs: publish
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.migrations
     runs-on: [self-hosted, linux, k8s-deploy]
     permissions:
       contents: read
@@ -91,9 +91,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Apply database migrations
-        if: inputs.migrations
         run: |
           kubectl -n data create configmap "$SERVICE-migrations" \
             --from-file="$MODULE/migrations" \
@@ -108,13 +109,15 @@ jobs:
           fi
           kubectl -n data logs "$job"
 
-      - name: Deploy with Helm
-        env:
-          IMAGE_REPOSITORY: ${{ needs.publish.outputs.repository }}
-        run: |
-          helm upgrade --install "$SERVICE" ./deploy/charts/go-service \
-            --namespace learning-platform \
-            -f "deploy/values/$SERVICE.yaml" \
-            --set-string image.repository="$IMAGE_REPOSITORY" \
-            --set-string image.tag="$GITHUB_SHA" \
-            --wait --timeout 5m
+  record-release:
+    needs: [publish, migrate]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+          needs.publish.result == 'success' &&
+          (!inputs.migrations || needs.migrate.result == 'success') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/record-release.yml
+    with:
+      service: ${{ inputs.service }}
+      repository: ${{ needs.publish.outputs.repository }}
