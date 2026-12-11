@@ -946,19 +946,6 @@
             "editText": "Текст на доске"
         }
     },
-    "practices": {
-        "title": "Практика",
-        "subtitle": "Тесты и домашние работы для групп и учеников",
-        "deadline": "Дедлайн",
-        "exercises": "{{count}} упражнений",
-        "score": "Результат: {{score}}%"
-    },
-    "practiceStatus": {
-        "opened": "Открыто",
-        "completed": "Выполнено",
-        "closed": "Закрыто",
-        "pending": "На проверке"
-    },
     "interface": {
         "navigation": {
             "skipToContent": " К содержимому ",
@@ -970,7 +957,6 @@
             "listings": "Предложения",
             "orders": "Заказы",
             "learning": "Обучение",
-            "practice": "Практика",
             "courses": "Курсы",
             "assignments": "Задания",
             "materials": "Материалы",
@@ -1549,17 +1535,7 @@
             "computerScienceProgrammingProblems": "Информатика: задачи на программирование",
             "pythonForProblems2427With": "Python для заданий 24–27, разбор реальных вариантов.",
             "computerScience": "Информатика",
-            "dmitryVolkov": "Дмитрий Волков",
-            "quizQuadraticEquations": "Тест: квадратные уравнения",
-            "groupA": "Группа А",
-            "homeworkNewtonSLaws": "ДЗ: законы Ньютона",
-            "groupB": "Группа Б",
-            "recordedExamWalkthrough": "Видео-разбор варианта",
-            "unifiedStateExam2026": "ЕГЭ-2026",
-            "unifiedStateExamMathematics": "Математика ЕГЭ",
-            "quizChemicalReactions": "Тест: химические реакции",
-            "groupC": "Группа В",
-            "chemistry": "Химия"
+            "dmitryVolkov": "Дмитрий Волков"
         },
         "time": {
             "d": "{{v1}}д {{v2}}:{{v3}}:{{v4}}"

@@ -22,7 +22,6 @@ export enum AppRoutes {
     ADMIN_OVERVIEW = 'adminOverview',
     SERVICES = 'services',
     ORDERS = 'orders',
-    PRACTICES = "practices",
     COURSES = 'courses',
     NOT_FOUND = 'notFound',
 }

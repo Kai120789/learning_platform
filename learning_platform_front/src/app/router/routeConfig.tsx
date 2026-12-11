@@ -1,4 +1,3 @@
-import { PracticesPage } from "@/pages/practices"
 import { AppRoutes, getRouteHomework, getRouteHomeworkDetail, getRouteAnalytics, getRouteAdminUsers, getRouteAdminSubjects, getRouteAdminOverview, getRouteServices, getRouteOrders, getRouteCourses, getRouteBoard, getRouteBoards, getRouteGroup, getRouteGroups, getRouteLesson, getRouteLogin, getRouteMain, getRouteMaterials, getRouteProfile, getRouteRegister, getRouteSchedule, getRouteSettings, getRouteTutor, getRouteTutors, getRouteWelcome } from './routePaths'
 import type { AppRoutesProps } from './AppRouter'
 import { WelcomePage } from '@/pages/welcome'
@@ -50,7 +49,6 @@ export const routeConfig: Record<AppRoutes, AppRoutesProps> = {
     [AppRoutes.ADMIN_OVERVIEW]: { path: getRouteAdminOverview(), element: <AdminOverviewPage />, adminOnly: true, authOnly: true, layout: <MainLayout /> },
     [AppRoutes.SERVICES]: { path: getRouteServices(), element: <ServicesPage />, authOnly: true, layout: <MainLayout /> },
     [AppRoutes.ORDERS]: { path: getRouteOrders(), element: <OrdersPage />, authOnly: true, layout: <MainLayout /> },
-    [AppRoutes.PRACTICES]: { path: "/practices", element: <PracticesPage />, authOnly: true, layout: <MainLayout /> },
     [AppRoutes.COURSES]: { path: getRouteCourses(), element: <CoursesPage />, authOnly: true, layout: <MainLayout /> },
     [AppRoutes.NOT_FOUND]: { path: '*', element: <NotFoundPage />, authOnly: false, layout: <AuthLayout allowAuthenticated /> },
 }

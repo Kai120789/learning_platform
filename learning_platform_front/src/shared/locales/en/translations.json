@@ -901,19 +901,6 @@
             "editText": "Board text"
         }
     },
-    "practices": {
-        "title": "Practice",
-        "subtitle": "Tests and homework assigned to groups and students",
-        "deadline": "Deadline",
-        "exercises": "{{count}} exercises",
-        "score": "Score: {{score}}%"
-    },
-    "practiceStatus": {
-        "opened": "Open",
-        "completed": "Completed",
-        "closed": "Closed",
-        "pending": "Needs review"
-    },
     "interface": {
         "navigation": {
             "skipToContent": " Skip to content ",
@@ -925,7 +912,6 @@
             "listings": "Listings",
             "orders": "Orders",
             "learning": "Learning",
-            "practice": "Practice",
             "courses": "Courses",
             "assignments": "Assignments",
             "materials": "Materials",
@@ -1502,17 +1488,7 @@
             "computerScienceProgrammingProblems": "Computer science: Programming problems",
             "pythonForProblems2427With": "Python for problems 24–27, with walkthroughs from real exams.",
             "computerScience": "Computer science",
-            "dmitryVolkov": "Dmitry Volkov",
-            "quizQuadraticEquations": "Quiz: Quadratic equations",
-            "groupA": "Group A",
-            "homeworkNewtonSLaws": "Homework: Newton's laws",
-            "groupB": "Group B",
-            "recordedExamWalkthrough": "Recorded exam walkthrough",
-            "unifiedStateExam2026": "Unified State Exam 2026",
-            "unifiedStateExamMathematics": "Unified State Exam mathematics",
-            "quizChemicalReactions": "Quiz: Chemical reactions",
-            "groupC": "Group C",
-            "chemistry": "Chemistry"
+            "dmitryVolkov": "Dmitry Volkov"
         },
         "time": {
             "d": "{{v1}}d {{v2}}:{{v3}}:{{v4}}"

@@ -29,7 +29,6 @@ export function navFor(role?: UserRoleEnum | string): NavSection[] {
         {
             title: translate("interface.navigation.learning"),
             items: [
-                { to: "/practices", label: translate("interface.navigation.practice"), icon: ClipboardCheck },
                 { to: "/courses", label: translate("interface.navigation.courses"), icon: Library },
                 { to: "/homework", label: translate("interface.navigation.assignments"), icon: ClipboardCheck },
                 { to: "/materials", label: translate("interface.navigation.materials"), icon: BookOpen },
