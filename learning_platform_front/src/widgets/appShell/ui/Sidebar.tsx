@@ -76,7 +76,12 @@ export function Sidebar({ collapsed = false, onCollapsedChange, onNavigate, onCl
                                 >
                                     {({ isActive }) => (
                                         <>
-                                            {isActive && <span aria-hidden className="pointer-events-none absolute inset-y-1 left-0 w-1 rounded-full bg-sidebar-primary" />}
+                                            {isActive && (
+                                                <span
+                                                    aria-hidden
+                                                    className="pointer-events-none absolute inset-0 rounded-lg shadow-[inset_3px_0_0_0_var(--sidebar-primary)]"
+                                                />
+                                            )}
                                             <item.icon className={cn("size-[18px] shrink-0", isActive ? "text-sidebar-primary" : "opacity-70")} aria-hidden />
                                             {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
                                             {!collapsed && item.badge ? (
