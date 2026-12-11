@@ -7,6 +7,7 @@ import { getRouteLogin, getRouteMain } from "@/app/router/routePaths"
 import { useAppDispatch } from "@/app/providers/storeProvider/hooks/hooks"
 import { getUserData } from "@/entities/user"
 import { UserGenderEnum, UserLanguageEnum } from "@/shared/enums/user"
+import { parseDateOnlyToUTC } from "@/shared/lib/dateOnly"
 import { cn } from "@/shared/lib/utils"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
 import { Button } from "@/shared/ui/button"
@@ -105,7 +106,7 @@ export function RegisterForm() {
             password,
             gender,
             language,
-            birth_date: birthDate ? new Date(`${birthDate}T00:00:00`) : undefined,
+            birth_date: parseDateOnlyToUTC(birthDate),
         }))
         if (response.meta.requestStatus !== "fulfilled") {
             setSubmitting(false)

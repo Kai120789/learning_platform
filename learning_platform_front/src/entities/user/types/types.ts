@@ -40,6 +40,7 @@ export type UserInfoResponse = {
     surname: string
     patronymic?: string
     tg_link?: string
+    tg_username?: string
     city?: string
     about?: string
     avatar?: string

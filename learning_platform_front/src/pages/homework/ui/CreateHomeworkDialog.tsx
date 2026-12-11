@@ -33,7 +33,7 @@ export function CreateHomeworkDialog({ open, onOpenChange, onCreate }: { open: b
         const group = groups.find((item) => String(item.id) === groupId)!
         onCreate({
             id: Date.now(), title: title.trim(), subjectId: group.subject.id, subject: subjectTitle(group.subject.title), group: group.title,
-            dueAt: new Date(`${due}T20:00:00`).toISOString(), status: "assigned", tasks: 10, done: 0, submitted: 0, total: group.users?.length ?? 0,
+            dueAt: (due ? new Date(`${due}T20:00:00`) : addDays(new Date(), 3)).toISOString(), status: "assigned", tasks: 10, done: 0, submitted: 0, total: group.users?.length ?? 0,
             description: text.trim() || t("interface.homework.noDescription"), attachments: [],
         })
         dispatch(notificationActions.addNotification({ message: t("interface.homework.assignmentGivenTo", { v1: group.title }), type: "success" }))

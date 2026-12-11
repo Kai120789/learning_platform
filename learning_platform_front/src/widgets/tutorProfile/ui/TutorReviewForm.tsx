@@ -6,6 +6,7 @@ import {
     addTutorReview,
     deleteTutorReview,
     formatTutorSubject,
+    getOneTutor,
     updateTutorReview,
     type TutorMyReviewData,
     type TutorSubjectData,
@@ -71,6 +72,7 @@ export function TutorReviewForm({
         setSubmitting(false)
         if (response.meta.requestStatus === "fulfilled") {
             setEditing(false)
+            void dispatch(getOneTutor({ tutorId }))
             dispatch(notificationActions.addNotification({
                 message: myReview ? t("tutors.reviewUpdateSuccess") : t("tutors.reviewCreateSuccess"),
                 type: "success",
@@ -98,6 +100,7 @@ export function TutorReviewForm({
             setEditing(false)
             setText("")
             setRating(5)
+            void dispatch(getOneTutor({ tutorId }))
             dispatch(notificationActions.addNotification({
                 message: t("tutors.reviewDeleteSuccess"),
                 type: "success",

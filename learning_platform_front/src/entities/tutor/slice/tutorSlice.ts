@@ -78,7 +78,9 @@ const tutorSlice = createSlice({
                 state.isTeachingLoading = true
             } else {
                 state.isLoading = true
-                state.current = null
+                if (state.current?.tutor.id !== action.meta.arg.tutorId) {
+                    state.current = null
+                }
             }
             state.error = ""
         })

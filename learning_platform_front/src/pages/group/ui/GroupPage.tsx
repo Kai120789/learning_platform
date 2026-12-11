@@ -139,7 +139,7 @@ export default function GroupPage() {
                 <StudentsTab group={group} canEdit={canEdit} onAdd={() => setAddOpen(true)} onCreateLesson={setLessonFor} />
             )}
             {tab === "lessons" && <LessonsTab group={group} canEdit={canEdit} onCreate={() => setLessonFor((group.users ?? []).map((user) => user.id))} />}
-            {tab === "settings" && canEdit && <SettingsTab group={group} />}
+            {tab === "settings" && canEdit && <SettingsTab key={group.id} group={group} />}
 
             {canEdit && (
                 <>
