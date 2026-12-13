@@ -68,7 +68,7 @@ export const Topbar = forwardRef<HTMLButtonElement, TopbarProps>(({ onMenu, menu
                     <DropdownMenu modal={false}>
                         <DropdownMenuTrigger
                             aria-label={translate("interface.navigation.profileMenu")}
-                            className="ml-1 flex cursor-pointer items-center gap-2.5 rounded-full p-0.5 pr-0.5 transition-colors hover:bg-secondary md:pr-3"
+                            className="ml-1 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-secondary md:pr-3"
                         >
                             <PersonAvatar name={name || "?"} id={user?.user.userID} src={user?.userInfo.avatar} size="sm" />
                             <span className="hidden text-left leading-tight md:block">

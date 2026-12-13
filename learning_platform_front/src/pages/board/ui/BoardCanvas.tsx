@@ -1,5 +1,5 @@
 import type { BoardItem, BoardPoint } from "@/entities/board"
-import { useCallback, useLayoutEffect, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useCallback, useLayoutEffect, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react"
 import {
     appendInk,
     axisDelta,
@@ -33,7 +33,7 @@ type Camera = {
 
 type Point = { x: number; y: number }
 type Mods = { shift: boolean; alt: boolean }
-type DrawTool = Exclude<BoardTool, "select" | "text" | "image" | "pen">
+type DrawTool = Exclude<BoardTool, "select" | "text" | "pen">
 
 type MoveDrag = {
     mode: "move"
@@ -113,11 +113,12 @@ type BoardCanvasProps = {
     color: string
     fill: string
     text: string
-    imageUrl: string
+    imageInputRef: RefObject<HTMLInputElement | null>
     selectedIds: string[]
     onSelect: (ids: string[]) => void
     onAdd: (item: BoardItem) => void
     onAddItems: (items: BoardItem[]) => void
+    onUploadImages: (files: File[], point: Point) => void
     onUpdate: (item: BoardItem) => void
     onDeselect: () => void
     background?: "dots" | "grid" | "none"
@@ -150,11 +151,12 @@ export function BoardCanvas({
     color,
     fill,
     text,
-    imageUrl,
+    imageInputRef,
     selectedIds,
     onSelect,
     onAdd,
     onAddItems,
+    onUploadImages,
     onUpdate,
     onDeselect,
     background = "dots",
@@ -236,7 +238,7 @@ export function BoardCanvas({
         rememberGhosts(null, false)
     }, [rememberGhosts])
 
-    const worldFromClient = (clientX: number, clientY: number) => {
+    const worldFromClient = useCallback((clientX: number, clientY: number) => {
         const rect = svgRef.current?.getBoundingClientRect()
         const current = cameraRef.current
         if (!rect) return { left: 0, top: 0 }
@@ -244,7 +246,35 @@ export function BoardCanvas({
             left: (clientX - rect.left - current.x) / current.zoom,
             top: (clientY - rect.top - current.y) / current.zoom,
         }
-    }
+    }, [])
+
+    const uploadAtCenter = useCallback((files: File[]) => {
+        const rect = svgRef.current?.getBoundingClientRect()
+        if (!rect) return
+        const center = worldFromClient(rect.left + rect.width / 2, rect.top + rect.height / 2)
+        onUploadImages(files, { x: center.left, y: center.top })
+    }, [onUploadImages, worldFromClient])
+
+    useEffect(() => {
+        const onPaste = (event: ClipboardEvent) => {
+            const target = event.target
+            if (target instanceof Element && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return
+            const clipboard = event.clipboardData
+            if (!clipboard) return
+            const files = Array.from(clipboard.files)
+            if (!files.length) {
+                for (const item of clipboard.items) {
+                    const file = item.getAsFile()
+                    if (file) files.push(file)
+                }
+            }
+            if (!files.length) return
+            event.preventDefault()
+            uploadAtCenter(files)
+        }
+        window.addEventListener("paste", onPaste)
+        return () => window.removeEventListener("paste", onPaste)
+    }, [uploadAtCenter])
 
     const samplesOf = (event: ReactPointerEvent) => {
         const native = event.nativeEvent
@@ -257,13 +287,8 @@ export function BoardCanvas({
     const inkSpacing = () => Math.max(0.6, 1.4 / cameraRef.current.zoom)
 
     const worldPoint = (event: ReactPointerEvent) => {
-        const rect = svgRef.current?.getBoundingClientRect()
-        const current = cameraRef.current
-        if (!rect) return { x: 0, y: 0 }
-        return {
-            x: (event.clientX - rect.left - current.x) / current.zoom,
-            y: (event.clientY - rect.top - current.y) / current.zoom,
-        }
+        const point = worldFromClient(event.clientX, event.clientY)
+        return { x: point.left, y: point.top }
     }
 
     const capture = (event: ReactPointerEvent) => {
@@ -370,16 +395,13 @@ export function BoardCanvas({
             capture(event)
             return
         }
-        if (tool === "text" || tool === "image") {
+        if (tool === "text") {
             onAdd(itemFromClick({
-                tool,
                 authorId,
                 x: point.x,
                 y: point.y,
                 color,
-                fill,
                 text,
-                imageUrl,
             }))
             return
         }
@@ -630,12 +652,36 @@ export function BoardCanvas({
 
     return (
         <>
+            <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? [])
+                    event.currentTarget.value = ""
+                    if (files.length) uploadAtCenter(files)
+                }}
+            />
             <svg
                 ref={svgRef}
                 className="absolute inset-0 h-full w-full touch-none select-none"
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
+                onDragOver={(event) => {
+                    if (!event.dataTransfer.types.includes("Files")) return
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = "copy"
+                }}
+                onDrop={(event) => {
+                    const files = Array.from(event.dataTransfer.files)
+                    if (!files.length) return
+                    event.preventDefault()
+                    const point = worldFromClient(event.clientX, event.clientY)
+                    onUploadImages(files, { x: point.left, y: point.top })
+                }}
                 onContextMenu={(event) => event.preventDefault()}
             >
                 <defs>
@@ -1062,7 +1108,7 @@ function BoardShapeBody({
                         y={item.top}
                         width={item.width}
                         height={item.height}
-                        preserveAspectRatio="xMidYMid slice"
+                        preserveAspectRatio="none"
                     />
                 ) : (
                     <rect
@@ -1073,6 +1119,18 @@ function BoardShapeBody({
                         fill="#f3f4f6"
                         stroke={stroke}
                         strokeDasharray="6 4"
+                    />
+                )}
+                {item.image_url && item.color && (
+                    <rect
+                        x={item.left}
+                        y={item.top}
+                        width={item.width}
+                        height={item.height}
+                        fill="none"
+                        stroke={item.color}
+                        strokeWidth={strokeWidth}
+                        pointerEvents="none"
                     />
                 )}
             </g>

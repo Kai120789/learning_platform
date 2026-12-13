@@ -11,6 +11,21 @@ function rejectMessage(error: unknown) {
     return translate("interface.errors.unknownError")
 }
 
+export async function uploadBoardMedia(boardId: number, files: File[], signal: AbortSignal) {
+    const formData = new FormData()
+    files.forEach((file) => formData.append("files", file))
+    const response = await $api.post<string[]>(
+        `${import.meta.env.VITE_SERVER_ENDPOINT}/api/board/media/${boardId}`,
+        formData,
+        { signal },
+    )
+    const ids = response.data
+    if (!Array.isArray(ids) || ids.length !== files.length || ids.some(id => typeof id !== "string" || !id.trim())) {
+        throw new Error("Invalid board media response")
+    }
+    return ids
+}
+
 export const getBoard = createAsyncThunk<
     BoardResponse,
     number,

@@ -41,9 +41,10 @@ import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
 import { nextZIndex, restack, roundItem, type BoardTool, type StackMove } from "../lib/items"
+import { useBoardImageUpload } from "../lib/useBoardImageUpload"
 import { BoardCanvas } from "./BoardCanvas"
 
-const tools: { id: BoardTool; icon: LucideIcon; key?: string }[] = [
+const tools: { id: BoardTool | "image"; icon: LucideIcon; key?: string }[] = [
     { id: "select", icon: MousePointer2, key: "V" },
     { id: "line", icon: Slash, key: "L" },
     { id: "pen", icon: Pencil, key: "P" },
@@ -119,7 +120,7 @@ function BoardSession({ boardId }: { boardId: number }) {
     const canEdit = useCanEdit()
     const userData = useAppSelector(getUserFullData)
     const userId = userData?.user.userID ?? 0
-    const { items, presenceIds, presenceSeen, send, status, reconnect } = useBoardSocket(boardReady ? boardId : 0)
+    const { items, presenceIds, presenceSeen, hasSnapshot, send, status, reconnect } = useBoardSocket(boardReady ? boardId : 0)
     const [searchParams] = useSearchParams()
     const fromLesson = Number(searchParams.get("lesson")) || null
     useDocumentTitle(t("board.title", { defaultValue: t("tabs.board") }))
@@ -134,7 +135,7 @@ function BoardSession({ boardId }: { boardId: number }) {
     const [color, setColor] = useState("#111827")
     const [fill, setFill] = useState("#dbeafe")
     const [text, setText] = useState(() => t("v2.board.defaultText"))
-    const [imageUrl, setImageUrl] = useState("")
+    const imageInputRef = useRef<HTMLInputElement>(null)
     const [selection, setSelectedIds] = useState<string[]>([])
     const undoStack = useRef<HistoryEntry[]>([])
     const redoStack = useRef<HistoryEntry[]>([])
@@ -225,25 +226,34 @@ function BoardSession({ boardId }: { boardId: number }) {
         return ok
     }
 
-    const addItems = (next: BoardItem[]) => {
+    const addItems = useCallback((next: BoardItem[], selectAdded = true) => {
         const ids: string[] = []
-        const known = itemsRef.current.slice()
+        const added: BoardItem[] = []
+        let zIndex = nextZIndex(itemsRef.current)
         for (const item of next) {
-            const stamped = { ...item, z_index: nextZIndex(known) }
+            const stamped = { ...item, z_index: zIndex }
             const ok = send({
                 envelope: { type: "add", board_id: boardId, version: 0 },
                 item: roundItem(stamped),
             })
             if (!ok) continue
             ids.push(item.object_id)
-            known.push(stamped)
+            added.push(stamped)
+            zIndex++
         }
         if (ids.length) {
-            setSelectedIds(ids)
-            const added = known.filter((item) => ids.includes(item.object_id))
+            if (selectAdded) setSelectedIds(ids)
             record({ undo: [{ type: "delete", ids }], redo: added.map((item) => ({ type: "add" as const, item })) })
         }
-    }
+        return ids
+    }, [boardId, record, send])
+
+    const { uploadImages, isUploading, isWaitingToSend } = useBoardImageUpload(
+        boardId,
+        userId,
+        status === "open" && hasSnapshot,
+        addItems,
+    )
 
     const remove = useCallback((objectIds: string[]) => {
         if (!objectIds.length) return
@@ -353,7 +363,6 @@ function BoardSession({ boardId }: { boardId: number }) {
     const shownPeople = presenceSeen ? (people ?? []).filter(person => presenceIds.includes(person.id)) : (selfPerson ? [selfPerson] : [])
 
     const showText = tool === "text" || selected?.type === "TEXT"
-    const showImage = tool === "image" || selected?.type === "IMAGE"
     const showFill = selectedItems.length
         ? selectedItems.every((item) => item.type === "FIGURE" && item.figure_type !== "ARROW")
         : tool !== "line" && tool !== "pen" && tool !== "arrow" && tool !== "text"
@@ -369,11 +378,12 @@ function BoardSession({ boardId }: { boardId: number }) {
                     color={selected?.color || color}
                     fill={selected?.fill || fill}
                     text={text}
-                    imageUrl={imageUrl}
                     selectedIds={selectedIds}
                     onSelect={setSelectedIds}
                     onAdd={(item) => sendItem("add", item)}
                     onAddItems={addItems}
+                    imageInputRef={imageInputRef}
+                    onUploadImages={uploadImages}
                     onUpdate={(item) => sendItem("update", item)}
                     onDeselect={() => {
                         setSelectedIds([])
@@ -435,6 +445,18 @@ function BoardSession({ boardId }: { boardId: number }) {
                                 </>}
                         </div>
                     )}
+                    {(isUploading || isWaitingToSend) && (
+                        <div
+                            role="status"
+                            className={cn(
+                                "absolute left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm shadow-lg",
+                                status === "open" ? "top-16" : "top-28",
+                            )}
+                        >
+                            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+                            {t(isUploading ? "board.imageUpload.uploading" : "board.imageUpload.waiting")}
+                        </div>
+                    )}
                     <BoardPeople people={shownPeople} selfId={userId} youLabel={t("board.you")} />
 
                     {selectedIds.length > 0 && (
@@ -478,15 +500,12 @@ function BoardSession({ boardId }: { boardId: number }) {
                             side="top"
                             showFill={showFill}
                             showText={showText}
-                            showImage={showImage}
                             strokeLabel={t("board.stroke")}
                             fillLabel={t("board.fill")}
                             textPlaceholder={t("board.text")}
-                            imagePlaceholder={t("board.imageUrl")}
                             stroke={selected?.color || color}
                             fill={selected?.fill || fill}
                             textValue={selected?.type === "TEXT" ? selected.text || "" : text}
-                            imageValue={selected?.type === "IMAGE" ? selected.image_url || "" : imageUrl}
                             onStroke={(next) => {
                                 setColor(next)
                                 paintSelected({ color: next })
@@ -498,10 +517,6 @@ function BoardSession({ boardId }: { boardId: number }) {
                             onText={(next) => {
                                 if (selected?.type === "TEXT") paintSelected({ text: next })
                                 else setText(next)
-                            }}
-                            onImage={(next) => {
-                                if (selected?.type === "IMAGE") paintSelected({ image_url: next })
-                                else setImageUrl(next)
                             }}
                         />
                         </div>
@@ -518,8 +533,11 @@ function BoardSession({ boardId }: { boardId: number }) {
                                 <TooltipTrigger
                                     type="button"
                                     aria-label={t(`board.tools.${oneTool.id}`)}
-                                    aria-pressed={active}
-                                    onClick={() => setTool(oneTool.id)}
+                                    aria-pressed={oneTool.id === "image" ? undefined : active}
+                                    onClick={() => {
+                                        if (oneTool.id === "image") imageInputRef.current?.click()
+                                        else setTool(oneTool.id)
+                                    }}
                                     className={cn(
                                         "flex size-9 items-center justify-center rounded-xl transition-colors",
                                         active
@@ -585,15 +603,12 @@ function BoardSession({ boardId }: { boardId: number }) {
                             side={dock === "left" ? "right" : "left"}
                             showFill={showFill}
                             showText={showText}
-                            showImage={showImage}
                             strokeLabel={t("board.stroke")}
                             fillLabel={t("board.fill")}
                             textPlaceholder={t("board.text")}
-                            imagePlaceholder={t("board.imageUrl")}
                             stroke={selected?.color || color}
                             fill={selected?.fill || fill}
                             textValue={selected?.type === "TEXT" ? selected.text || "" : text}
-                            imageValue={selected?.type === "IMAGE" ? selected.image_url || "" : imageUrl}
                             onStroke={(next) => {
                                 setColor(next)
                                 paintSelected({ color: next })
@@ -605,10 +620,6 @@ function BoardSession({ boardId }: { boardId: number }) {
                             onText={(next) => {
                                 if (selected?.type === "TEXT") paintSelected({ text: next })
                                 else setText(next)
-                            }}
-                            onImage={(next) => {
-                                if (selected?.type === "IMAGE") paintSelected({ image_url: next })
-                                else setImageUrl(next)
                             }}
                         />
                         </div>
@@ -659,36 +670,28 @@ function ColorDock({
     side,
     showFill,
     showText,
-    showImage,
     strokeLabel,
     fillLabel,
     textPlaceholder,
-    imagePlaceholder,
     stroke,
     fill,
     textValue,
-    imageValue,
     onStroke,
     onFill,
     onText,
-    onImage,
 }: {
     side: "top" | "right" | "left"
     showFill: boolean
     showText: boolean
-    showImage: boolean
     strokeLabel: string
     fillLabel: string
     textPlaceholder: string
-    imagePlaceholder: string
     stroke: string
     fill: string
     textValue: string
-    imageValue: string
     onStroke: (value: string) => void
     onFill: (value: string) => void
     onText: (value: string) => void
-    onImage: (value: string) => void
 }) {
     const vertical = side !== "top"
 
@@ -707,14 +710,6 @@ function ColorDock({
                     onChange={(event) => onText(event.target.value)}
                     placeholder={textPlaceholder}
                     className="h-8 w-36"
-                />
-            )}
-            {showImage && (
-                <Input
-                    value={imageValue}
-                    onChange={(event) => onImage(event.target.value)}
-                    placeholder={imagePlaceholder}
-                    className="h-8 w-52"
                 />
             )}
         </div>

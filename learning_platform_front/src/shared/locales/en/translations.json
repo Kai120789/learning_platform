@@ -504,6 +504,13 @@
         "fill": "Fill",
         "text": "Text",
         "imageUrl": "Image URL",
+        "imageUpload": {
+            "uploading": "Uploading images…",
+            "waiting": "Images will appear when the board reconnects",
+            "failed": "Couldn't upload the images. Try again.",
+            "unsupported": "Choose an image file, such as PNG, JPEG, or WebP.",
+            "noStorageUrl": "The image storage URL isn't configured."
+        },
         "stack": {
             "front": "Bring to front",
             "forward": "Bring forward",

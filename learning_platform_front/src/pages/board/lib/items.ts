@@ -1,7 +1,7 @@
 import { translate } from "@/shared/lib/translate"
 import type { BoardItem, BoardPoint, FigureType } from "@/entities/board"
 
-export type BoardTool = "select" | "line" | "pen" | "rect" | "ellipse" | "triangle" | "arrow" | "text" | "image"
+export type BoardTool = "select" | "line" | "pen" | "rect" | "ellipse" | "triangle" | "arrow" | "text"
 
 export const PEN_STROKE_WIDTH = 3
 
@@ -526,7 +526,7 @@ export function itemFromInk(options: {
 }
 
 export function itemFromDrag(options: {
-    tool: Exclude<BoardTool, "select" | "text" | "image" | "pen">
+    tool: Exclude<BoardTool, "select" | "text" | "pen">
     authorId: number
     startX: number
     startY: number
@@ -562,43 +562,24 @@ export function itemFromDrag(options: {
 }
 
 export function itemFromClick(options: {
-    tool: "text" | "image"
     authorId: number
     x: number
     y: number
     color: string
-    fill: string
     text: string
-    imageUrl: string
 }): BoardItem {
-    if (options.tool === "text") {
-        const text = options.text.trim() || translate("interface.board.text")
-        return roundItem({
-            object_id: crypto.randomUUID(),
-            author_id: options.authorId,
-            type: "TEXT",
-            left: options.x,
-            top: options.y,
-            width: Math.max(80, text.length * 10),
-            height: 32,
-            angle: 0,
-            color: options.color,
-            text,
-            font_size: 20,
-        })
-    }
-
+    const text = options.text.trim() || translate("interface.board.text")
     return roundItem({
         object_id: crypto.randomUUID(),
         author_id: options.authorId,
-        type: "IMAGE",
+        type: "TEXT",
         left: options.x,
         top: options.y,
-        width: 180,
-        height: 120,
+        width: Math.max(80, text.length * 10),
+        height: 32,
         angle: 0,
         color: options.color,
-        fill: options.fill,
-        image_url: options.imageUrl.trim(),
+        text,
+        font_size: 20,
     })
 }

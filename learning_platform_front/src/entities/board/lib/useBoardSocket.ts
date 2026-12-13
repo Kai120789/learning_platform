@@ -9,6 +9,7 @@ export function useBoardSocket(boardId: number) {
     const [items, setItems] = useState<BoardItem[]>([])
     const [presenceIds, setPresenceIds] = useState<number[]>([])
     const [presenceSeen, setPresenceSeen] = useState(false)
+    const [hasSnapshot, setHasSnapshot] = useState(false)
     const [version, setVersion] = useState(0)
     const [status, setStatus] = useState<BoardSocketStatus>(boardId > 0 ? "connecting" : "closed")
     const [attempt, setAttempt] = useState(0)
@@ -28,8 +29,10 @@ export function useBoardSocket(boardId: number) {
                 setPresenceIds((data as PresenceMessage).user_ids ?? [])
                 return
             }
-            if (data.envelope.type === "snapshot") setVersion(data.envelope.version)
-            else setVersion((value) => value + 1)
+            if (data.envelope.type === "snapshot") {
+                setVersion(data.envelope.version)
+                setHasSnapshot(true)
+            } else setVersion((value) => value + 1)
             setItems((prev) => applyBoardMessage(prev, data))
         }
 
@@ -54,11 +57,12 @@ export function useBoardSocket(boardId: number) {
     const reconnect = useCallback(() => {
         setPresenceIds([])
         setPresenceSeen(false)
+        setHasSnapshot(false)
         setItems([])
         setVersion(0)
         setStatus("connecting")
         setAttempt(value => value + 1)
     }, [])
 
-    return { items, presenceIds, presenceSeen, version, status, send, reconnect }
+    return { items, presenceIds, presenceSeen, hasSnapshot, version, status, send, reconnect }
 }

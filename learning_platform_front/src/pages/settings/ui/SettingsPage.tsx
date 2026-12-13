@@ -29,11 +29,11 @@ export default function SettingsPage() {
     const active: Tab = tabs.some((tab) => tab.id === requested) ? requested! : "profile"
 
     return (
-        <PageContainer>
+        <PageContainer className="settings-page">
             <PageHeader title={t("settings.title")} description={t("settings.subtitle")} />
             <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
-                <nav aria-label={t("settings.title")} className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:w-52 lg:shrink-0 lg:px-0">
-                    <ul className="flex gap-1 lg:sticky lg:top-6 lg:flex-col">
+                <nav aria-label={t("settings.title")} className="lg:sticky lg:top-6 lg:w-52 lg:shrink-0 lg:self-start">
+                    <ul className="flex flex-wrap gap-1 lg:flex-col">
                         {tabs.map(({ id, label, icon: Icon }) => (
                             <li key={id}>
                                 <button
@@ -41,8 +41,8 @@ export default function SettingsPage() {
                                     aria-current={active === id ? "page" : undefined}
                                     onClick={() => setParams(id === "profile" ? {} : { tab: id }, { replace: true })}
                                     className={cn(
-                                        "flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition-colors",
-                                        active === id ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                                        "flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors",
+                                        active === id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                                     )}
                                 >
                                     <Icon className="size-4 shrink-0" aria-hidden />

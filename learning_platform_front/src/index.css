@@ -120,7 +120,7 @@
     --sidebar-foreground: #334155;
     --sidebar-primary: #2563eb;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #eef3ff;
+    --sidebar-accent: #e2ebfb;
     --sidebar-accent-foreground: #1d4ed8;
     --sidebar-hover: #eceef2;
     --sidebar-border: transparent;
@@ -232,6 +232,10 @@
 }
 
 @layer base {
+    html:has(.settings-page) {
+        scrollbar-gutter: stable;
+    }
+
     * {
         @apply border-border outline-ring/50;
     }

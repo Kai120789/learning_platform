@@ -23,6 +23,7 @@ import {
 } from "@/entities/material"
 import { useCanEdit } from "@/entities/user"
 import { notificationActions } from "@/features/notifications"
+import { getMediaObjectUrl } from "@/shared/lib/mediaObjectUrl"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { NativeSelect } from "@/shared/ui/NativeSelect"
@@ -38,7 +39,6 @@ import type {
     UploadItem,
 } from "../model/types"
 import {
-    getMaterialFileUrl,
     parseFolderIdParam,
     readStoredBreadcrumbs,
     readStoredViewMode,
@@ -236,7 +236,7 @@ export function MaterialsBrowser() {
 
     // ---------- actions ----------
     const fileUrl = (file: MaterialData) => {
-        const url = getMaterialFileUrl(file.mediaObjectId)
+        const url = getMediaObjectUrl(file.mediaObjectId)
         if (!url) dispatch(notificationActions.addNotification({ type: "error", message: t("v2.materials.missingLink") }))
         return url
     }
