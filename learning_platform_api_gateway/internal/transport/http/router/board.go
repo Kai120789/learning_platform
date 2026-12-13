@@ -14,6 +14,7 @@ type BoardHandler interface {
 	GetTutorBoards(w http.ResponseWriter, r *http.Request)
 	DeleteBoard(w http.ResponseWriter, r *http.Request)
 	UpdateBoard(w http.ResponseWriter, r *http.Request)
+	AddMediaToBoard(w http.ResponseWriter, r *http.Request)
 	ProxyBoardWS(w http.ResponseWriter, r *http.Request)
 }
 
@@ -33,6 +34,7 @@ func (u *BoardRouter) BoardRoutes(
 		r.With(roleMiddleware(enum.RoleTutor)).Get("/", h.GetTutorBoards)
 		r.With(roleMiddleware(enum.RoleTutor)).Delete("/{boardID}", h.DeleteBoard)
 		r.With(roleMiddleware(enum.RoleTutor)).Put("/{boardID}", h.UpdateBoard)
+		r.With(roleMiddleware(enum.RoleStudent)).Post("/media/{boardID}", h.AddMediaToBoard)
 
 		r.With(roleMiddleware(enum.RoleStudent)).Get("/{boardID}/ws", h.ProxyBoardWS)
 	})

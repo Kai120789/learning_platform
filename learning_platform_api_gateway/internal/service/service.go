@@ -46,6 +46,6 @@ func New(client *Client, redis *redis.RedisStorage) *Service {
 		MediaService:    mediaService,
 		MaterialService: NewMaterialService(client.MaterialClient, mediaService),
 		TutorService:    tutorService,
-		BoardService:    NewBoardService(client.BoardClient, tutorService),
+		BoardService:    NewBoardService(client.BoardClient, tutorService, mediaService),
 	}
 }

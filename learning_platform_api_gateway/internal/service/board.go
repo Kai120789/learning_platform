@@ -2,12 +2,14 @@ package service
 
 import (
 	"learning-platform/api-gateway/internal/dto/boardDto"
+	"learning-platform/api-gateway/internal/dto/mediaDto"
 	"learning-platform/api-gateway/internal/dto/tutorDto"
 )
 
 type BoardService struct {
 	client BoardClient
 	tutor  BoardTutorService
+	media  BoardMediaService
 }
 
 type BoardClient interface {
@@ -22,13 +24,24 @@ type BoardTutorService interface {
 	GetTutorBoardLimit(tutorID int64) (*tutorDto.TutorBoardLimit, error)
 }
 
+type BoardMediaService interface {
+	CreateOne(file mediaDto.FileDataType) (string, error)
+	CreateMany(files []mediaDto.FileDataType) ([]string, error)
+	GetOne(objectID string) (string, error)
+	GetMany(objectIDs []string) ([]string, error)
+	DeleteOne(objectID string) error
+	DeleteMany(objectIDs []string) error
+}
+
 func NewBoardService(
 	client BoardClient,
 	tutor BoardTutorService,
+	media BoardMediaService,
 ) *BoardService {
 	return &BoardService{
 		client: client,
 		tutor:  tutor,
+		media:  media,
 	}
 }
 
@@ -81,4 +94,13 @@ func (b *BoardService) UpdateBoard(title string, tutorID, boardID int64) (*board
 	}
 
 	return res, nil
+}
+
+func (b *BoardService) AddMediaToBoard(userID, boardID int64, files []mediaDto.FileDataType) ([]string, error) {
+	objectIDs, err := b.media.CreateMany(files)
+	if err != nil {
+		return nil, err
+	}
+
+	return objectIDs, nil
 }
