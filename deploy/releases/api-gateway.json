@@ -2,7 +2,7 @@
   "service": "api-gateway",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-api-gateway",
-    "tag": "975483bc6a6e7c193eb3f0fcd6cfccbeea277ca4"
+    "tag": "2a91d3c7371b797d78ea8cb7fff297e7d860a1df"
   },
   "imagePullSecrets": []
 }
