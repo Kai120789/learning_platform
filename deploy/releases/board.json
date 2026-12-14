@@ -2,7 +2,7 @@
   "service": "board",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-board",
-    "tag": "324dfea24df7a64a8cd8ba9c97ed688183a90293"
+    "tag": "850fae235365ca511698c287b1c27dcc03845a75"
   },
   "imagePullSecrets": []
 }
