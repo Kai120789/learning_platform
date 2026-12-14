@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { applyBoardMessage, buildBoardWsUrl, parseBoardMessage } from "../api/boardSocket"
+import { applyBoardMessage, buildBoardWsUrl, parseBoardMessage, serializeBoardMessage } from "../api/boardSocket"
 import type { BoardClientMessage, BoardItem, PresenceMessage } from "../model/types"
 
 export type BoardSocketStatus = "connecting" | "open" | "closed"
@@ -48,7 +48,7 @@ export function useBoardSocket(boardId: number) {
     const send = useCallback((message: BoardClientMessage) => {
         const socket = socketRef.current
         if (!socket || socket.readyState !== WebSocket.OPEN) return false
-        socket.send(JSON.stringify(message))
+        socket.send(serializeBoardMessage(message))
         setItems((prev) => applyBoardMessage(prev, message))
         setVersion((value) => value + 1)
         return true

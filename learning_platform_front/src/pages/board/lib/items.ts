@@ -1,7 +1,7 @@
 import { translate } from "@/shared/lib/translate"
 import type { BoardItem, BoardPoint, FigureType } from "@/entities/board"
 
-export type BoardTool = "select" | "line" | "pen" | "rect" | "ellipse" | "triangle" | "arrow" | "text"
+export type BoardTool = "select" | "line" | "pen" | "rect" | "ellipse" | "triangle" | "arrow" | "text" | "frame"
 
 export const PEN_STROKE_WIDTH = 3
 
@@ -543,12 +543,12 @@ export function itemFromDrag(options: {
         return null
     }
 
-    const figure = options.tool === "line" ? undefined : options.tool.toUpperCase() as FigureType
+    const figure = options.tool === "line" || options.tool === "frame" ? undefined : options.tool.toUpperCase() as FigureType
 
     return roundItem({
         object_id: crypto.randomUUID(),
         author_id: options.authorId,
-        type: options.tool === "line" ? "LINE" : "FIGURE",
+        type: options.tool === "frame" ? "FRAME" : options.tool === "line" ? "LINE" : "FIGURE",
         figure_type: figure,
         ...box,
         angle: 0,
@@ -556,7 +556,7 @@ export function itemFromDrag(options: {
             ? pointsOf(options.startX, options.startY, options.x, options.y)
             : undefined,
         color: options.color,
-        fill: options.tool === "line" || options.tool === "arrow" ? undefined : options.fill,
+        fill: options.tool === "frame" ? "#ffffff" : options.tool === "line" || options.tool === "arrow" ? undefined : options.fill,
         stroke_width: 2,
     })
 }

@@ -504,6 +504,8 @@
         "fill": "Fill",
         "text": "Text",
         "imageUrl": "Image URL",
+        "frameTitle": "New frame",
+        "frameTitleLabel": "Frame name",
         "imageUpload": {
             "uploading": "Uploading images…",
             "waiting": "Images will appear when the board reconnects",
@@ -532,7 +534,8 @@
             "triangle": "Triangle",
             "arrow": "Arrow",
             "text": "Text",
-            "image": "Image"
+            "image": "Image",
+            "frame": "Frame"
         },
         "title": "Board"
     },

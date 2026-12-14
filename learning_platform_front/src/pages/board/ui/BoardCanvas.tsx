@@ -1,5 +1,6 @@
 import type { BoardItem, BoardPoint } from "@/entities/board"
-import { useCallback, useLayoutEffect, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react"
+import { framePaintOrder, getFrames, toWorld } from "../lib/frames"
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react"
 import {
     appendInk,
     axisDelta,
@@ -12,7 +13,6 @@ import {
     itemFromInk,
     moveEndpointRotated,
     moveItem,
-    paintOrder,
     PEN_STROKE_WIDTH,
     resizeRotated,
     rotateItem,
@@ -116,13 +116,16 @@ type BoardCanvasProps = {
     imageInputRef: RefObject<HTMLInputElement | null>
     selectedIds: string[]
     onSelect: (ids: string[]) => void
-    onAdd: (item: BoardItem) => void
+    onAdd: (item: BoardItem, point?: Point) => void
     onAddItems: (items: BoardItem[]) => void
     onUploadImages: (files: File[], point: Point) => void
-    onUpdate: (item: BoardItem) => void
+    onUpdate: (item: BoardItem, point?: Point) => void
+    onMoveItems: (items: BoardItem[], point: Point) => void
     onDeselect: () => void
     background?: "dots" | "grid" | "none"
     textEditLabel?: string
+    frameTitle: string
+    frameTitleLabel: string
 }
 
 const handles: { id: ResizeHandle; cursor: string; px: number; py: number }[] = [
@@ -145,7 +148,7 @@ function screenMoved(clientX: number, clientY: number, event: { clientX: number;
 }
 
 export function BoardCanvas({
-    items,
+    items: storedItems,
     tool,
     authorId,
     color,
@@ -158,10 +161,15 @@ export function BoardCanvas({
     onAddItems,
     onUploadImages,
     onUpdate,
+    onMoveItems,
     onDeselect,
     background = "dots",
     textEditLabel = "Text",
+    frameTitle,
+    frameTitleLabel,
 }: BoardCanvasProps) {
+    const frames = useMemo(() => getFrames(storedItems), [storedItems])
+    const items = useMemo(() => storedItems.map(item => toWorld(item, frames)), [storedItems, frames])
     const svgRef = useRef<SVGSVGElement>(null)
     const dragRef = useRef<Drag | null>(null)
     const ghostsRef = useRef<BoardItem[] | null>(null)
@@ -402,7 +410,7 @@ export function BoardCanvas({
                 y: point.y,
                 color,
                 text,
-            }))
+            }), point)
             return
         }
 
@@ -450,7 +458,7 @@ export function BoardCanvas({
             collapseTo = item.object_id
         }
 
-        const originals = items.filter((one) => nextIds.includes(one.object_id)).map(cloneItem)
+        const originals = items.filter(one => nextIds.includes(one.object_id) && !(one.frame_id && nextIds.includes(one.frame_id))).map(cloneItem)
         if (!originals.length) return
         dragRef.current = {
             mode: "move",
@@ -463,7 +471,8 @@ export function BoardCanvas({
             copyIds: originals.map(() => crypto.randomUUID()),
             collapseTo,
         }
-        capture(event)
+        if (item.type === "FRAME") event.currentTarget.setPointerCapture(event.pointerId)
+        else capture(event)
     }
 
     const onResizePointerDown = (event: ReactPointerEvent, item: BoardItem, handle: ResizeHandle) => {
@@ -557,7 +566,7 @@ export function BoardCanvas({
                 points: finishInk(drag.points, samplesOf(event), inkSpacing()),
                 color,
             })
-            if (item) onAdd(item)
+            if (item) onAdd(item, { x: drag.points[0].left, y: drag.points[0].top })
             setInk(null)
             return
         }
@@ -578,7 +587,7 @@ export function BoardCanvas({
                 color,
                 fill,
             })
-            if (item) onAdd(item)
+            if (item) onAdd(item.type === "FRAME" ? { ...item, title: frameTitle } : item, drag.origin)
             setDraft(null)
             return
         }
@@ -587,9 +596,20 @@ export function BoardCanvas({
             if (!drag.changed) {
                 if (drag.collapseTo) onSelect([drag.collapseTo])
             } else if (ghostExtraRef.current && ghostsRef.current) {
-                onAddItems(ghostsRef.current)
+                const copies = ghostsRef.current
+                const children = drag.originals.flatMap((original, index) => {
+                    if (original.type !== "FRAME") return []
+                    const copy = copies[index]
+                    return storedItems.filter(item => item.frame_id === original.object_id).map(item => ({
+                        ...moveItem(item, copy.left, copy.top),
+                        object_id: crypto.randomUUID(),
+                        author_id: authorId,
+                        frame_id: copy.object_id,
+                    }))
+                })
+                onAddItems([...copies, ...children])
             } else if (ghostsRef.current) {
-                ghostsRef.current.forEach((item) => onUpdate(item))
+                onMoveItems(ghostsRef.current, worldPoint(event))
             }
             rememberGhosts(null, false)
             return
@@ -614,7 +634,15 @@ export function BoardCanvas({
         : null
 
     const ghostById = !ghostExtra && ghosts ? new Map(ghosts.map((item) => [item.object_id, item])) : null
-    const visible = paintOrder(items.map((item) => ghostById?.get(item.object_id) ?? item))
+    const visible = framePaintOrder(items.map(item => {
+        const ghost = ghostById?.get(item.object_id)
+        if (ghost) return ghost
+        const parent = item.frame_id && frames.get(item.frame_id)
+        const movingFrame = parent && ghostById?.get(parent.object_id)
+        return movingFrame && movingFrame.width === parent.width && movingFrame.height === parent.height
+            ? moveItem(item, movingFrame.left - parent.left, movingFrame.top - parent.top)
+            : item
+    }))
     const painted = ghostExtra && ghosts ? [...visible, ...ghosts] : visible
     const chromeItems = ghostExtra && ghosts?.length
         ? ghosts
@@ -729,7 +757,7 @@ export function BoardCanvas({
                                 onDoubleClick={() => {
                                     if (item.type === "TEXT") setEditingId(item.object_id)
                                 }}
-                                hidden={item.object_id === editingId}
+                                hidden={item.type === "TEXT" && item.object_id === editingId}
                             />
                         ))}
                     </g>
@@ -739,25 +767,51 @@ export function BoardCanvas({
                         </g>
                     ))}
                     {preview && <BoardShape item={{ ...preview, object_id: "preview" }} />}
+                    {visible.filter(item => item.type === "FRAME").map(item => {
+                        const title = item.title?.trim() || frameTitle
+                        return (
+                            <foreignObject
+                                key={item.object_id}
+                                data-board-frame-title={item.object_id}
+                                x={item.left}
+                                y={item.top - 27}
+                                width={Math.min(240, Math.max(item.width, 132))}
+                                height={27}
+                                pointerEvents={tool === "select" ? "auto" : "none"}
+                                className="cursor-move"
+                                onPointerDown={(event) => onItemPointerDown(event, item)}
+                                onDoubleClick={() => setEditingId(item.object_id)}
+                            >
+                                <div className="w-fit max-w-full select-none truncate py-0.5 text-sm font-medium text-foreground"
+                                    title={title}>
+                                    {title}
+                                </div>
+                            </foreignObject>
+                        )
+                    })}
                     {editingId && (() => {
                         const editing = items.find((item) => item.object_id === editingId)
                         if (!editing) return null
-                        const fontSize = editing.font_size || 20
+                        const isFrame = editing.type === "FRAME"
+                        const fontSize = isFrame ? 14 : editing.font_size || 20
+                        const currentValue = isFrame ? editing.title?.trim() || frameTitle : editing.text ?? ""
                         const commit = (value: string) => {
                             setEditingId(null)
-                            if (value !== (editing.text ?? "")) onUpdate({ ...editing, text: value })
+                            if (value !== currentValue) {
+                                onUpdate(isFrame ? { ...editing, title: value.trim() || frameTitle } : { ...editing, text: value })
+                            }
                         }
                         return (
                             <foreignObject
                                 x={editing.left - 4}
-                                y={editing.top - 2}
+                                y={editing.top - (isFrame ? 27 : 2)}
                                 width={Math.max(editing.width + 40, 200)}
                                 height={Math.max(editing.height, fontSize * 1.6) + 8}
                             >
                                 <input
                                     autoFocus
-                                    defaultValue={editing.text ?? ""}
-                                    aria-label={textEditLabel}
+                                    defaultValue={currentValue}
+                                    aria-label={isFrame ? frameTitleLabel : textEditLabel}
                                     onFocus={(event) => event.currentTarget.select()}
                                     onKeyDown={(event) => {
                                         event.stopPropagation()
@@ -914,7 +968,7 @@ function SelectionChrome({
                     height={box.h}
                     fill="none"
                     stroke={ACCENT}
-                    strokeWidth="1.5"
+                    strokeWidth={item.type === "FRAME" ? 0.5 : 1.5}
                     pointerEvents="none"
                 />
                 {interactive && handles.map((handle) => {
@@ -943,7 +997,7 @@ function SelectionChrome({
     return (
         <g transform={item.angle ? `rotate(${item.angle} ${cx} ${cy})` : undefined}>
             {body}
-            {interactive && (
+            {interactive && item.type !== "FRAME" && (
                 <>
                     <line
                         x1={cx}
@@ -1035,6 +1089,21 @@ function BoardShapeBody({
         onPointerDown,
         onDoubleClick,
         className: onPointerDown ? "cursor-move" : undefined,
+    }
+
+    if (item.type === "FRAME") {
+        return (
+            <g data-board-frame={item.object_id}>
+                <rect x={item.left} y={item.top} width={item.width} height={item.height}
+                    fill={item.fill || "#ffffff"} stroke={stroke} strokeWidth={0.5}
+                    vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                {onPointerDown && (
+                    <rect {...common} x={item.left} y={item.top} width={item.width} height={item.height}
+                        fill="none" stroke="transparent" strokeWidth={14} vectorEffect="non-scaling-stroke"
+                        pointerEvents="stroke" />
+                )}
+            </g>
+        )
     }
 
     if (item.type === "LINE" && item.points && item.points.length > 2) {

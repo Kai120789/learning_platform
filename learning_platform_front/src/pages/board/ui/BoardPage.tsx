@@ -18,6 +18,7 @@ import {
     Circle,
     Grid3x3,
     Grip,
+    Frame,
     Image as ImageIcon,
     MousePointer2,
     PanelBottom,
@@ -40,7 +41,8 @@ import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
-import { nextZIndex, restack, roundItem, type BoardTool, type StackMove } from "../lib/items"
+import { moveItem, nextZIndex, restack, roundItem, type BoardTool, type StackMove } from "../lib/items"
+import { getFrames, toStorage, toWorld, type FramePoint } from "../lib/frames"
 import { useBoardImageUpload } from "../lib/useBoardImageUpload"
 import { BoardCanvas } from "./BoardCanvas"
 
@@ -54,6 +56,7 @@ const tools: { id: BoardTool | "image"; icon: LucideIcon; key?: string }[] = [
     { id: "arrow", icon: ArrowUpRight },
     { id: "text", icon: Type, key: "T" },
     { id: "image", icon: ImageIcon },
+    { id: "frame", icon: Frame, key: "F" },
 ]
 
 type ToolDock = "left" | "right" | "bottom"
@@ -102,6 +105,7 @@ const toolByKey: Record<string, BoardTool> = {
     r: "rect",
     o: "ellipse",
     t: "text",
+    f: "frame",
 }
 
 type HistoryOp = { type: "add" | "update"; item: BoardItem } | { type: "delete"; ids: string[] }
@@ -133,7 +137,7 @@ function BoardSession({ boardId }: { boardId: number }) {
     const [people, setPeople] = useState<UserShortInfo[] | null>(null)
     const [tool, setTool] = useState<BoardTool>("select")
     const [color, setColor] = useState("#111827")
-    const [fill, setFill] = useState("#dbeafe")
+    const [fill, setFill] = useState("#ffffff")
     const [text, setText] = useState(() => t("v2.board.defaultText"))
     const imageInputRef = useRef<HTMLInputElement>(null)
     const [selection, setSelectedIds] = useState<string[]>([])
@@ -209,29 +213,52 @@ function BoardSession({ boardId }: { boardId: number }) {
         return () => { active = false }
     }, [presenceIds, presenceSeen, userId])
 
-    const sendItem = (type: "add" | "update", item: BoardItem) => {
-        const stamped = type === "add" ? { ...item, z_index: nextZIndex(itemsRef.current) } : item
+    const sendItem = (type: "add" | "update", item: BoardItem, point?: FramePoint) => {
         const previous = itemsRef.current.find((existing) => existing.object_id === item.object_id)
-        const ok = send({
-            envelope: { type, board_id: boardId, version: 0 },
-            item: roundItem(stamped),
-        })
+        const stored = toStorage(item, itemsRef.current, point)
+        const stamped = type === "add" ? { ...stored, z_index: nextZIndex(itemsRef.current) } : stored
+        const children = previous?.type === "FRAME" && (previous.left !== stamped.left || previous.top !== stamped.top)
+            ? itemsRef.current.filter(child => child.frame_id === item.object_id)
+            : []
+        const shifted = previous ? children.map(child => moveItem(child, previous.left - stamped.left, previous.top - stamped.top)) : []
+        const changes: HistoryOp[] = [{ type, item: stamped }, ...shifted.map(child => ({ type: "update" as const, item: child }))]
+        const ok = applyOps(changes)
         if (ok && type === "add") {
             setSelectedIds([item.object_id])
+            if (item.type === "FRAME") setTool("select")
             record({ undo: [{ type: "delete", ids: [item.object_id] }], redo: [{ type: "add", item: stamped }] })
         }
         if (ok && type === "update" && previous) {
-            record({ undo: [{ type: "update", item: previous }], redo: [{ type: "update", item: stamped }] })
+            record({
+                undo: [{ type: "update", item: previous }, ...children.map(child => ({ type: "update" as const, item: child }))],
+                redo: changes,
+            })
         }
         return ok
+    }
+
+    const moveItems = (next: BoardItem[], point: FramePoint) => {
+        const previous = itemsRef.current
+        const movingIds = new Set(next.map(item => item.object_id))
+        const available = previous.filter(item => item.type !== "FRAME" || !movingIds.has(item.object_id))
+        const updated = next.map(item => {
+            const stored = toStorage(item, available, point)
+            return { type: "update" as const, item: stored }
+        })
+        if (applyOps(updated)) {
+            record({ undo: previous.filter(item => movingIds.has(item.object_id)).map(item => ({ type: "update", item })), redo: updated })
+        }
     }
 
     const addItems = useCallback((next: BoardItem[], selectAdded = true) => {
         const ids: string[] = []
         const added: BoardItem[] = []
+        const available = [...itemsRef.current]
+        const newFrames = getFrames(next)
         let zIndex = nextZIndex(itemsRef.current)
         for (const item of next) {
-            const stamped = { ...item, z_index: zIndex }
+            const point = item.frame_id && newFrames.has(item.frame_id) ? undefined : { x: item.left + item.width / 2, y: item.top + item.height / 2 }
+            const stamped = { ...toStorage(item, available, point), z_index: zIndex }
             const ok = send({
                 envelope: { type: "add", board_id: boardId, version: 0 },
                 item: roundItem(stamped),
@@ -239,6 +266,7 @@ function BoardSession({ boardId }: { boardId: number }) {
             if (!ok) continue
             ids.push(item.object_id)
             added.push(stamped)
+            available.push(stamped)
             zIndex++
         }
         if (ids.length) {
@@ -257,25 +285,31 @@ function BoardSession({ boardId }: { boardId: number }) {
 
     const remove = useCallback((objectIds: string[]) => {
         if (!objectIds.length) return
-        const removed = itemsRef.current.filter((item) => objectIds.includes(item.object_id))
-        const ok = send({
-            envelope: { type: "delete", board_id: boardId, version: 0 },
-            object_ids: objectIds,
-        })
+        const selected = new Set(objectIds)
+        const removed = itemsRef.current.filter(item => selected.has(item.object_id) || (item.frame_id && selected.has(item.frame_id)))
+        const changes: HistoryOp[] = [{ type: "delete", ids: objectIds }]
+        const ok = applyOps(changes)
         if (ok) {
             setSelectedIds([])
-            record({ undo: removed.map((item) => ({ type: "add" as const, item })), redo: [{ type: "delete", ids: objectIds }] })
+            record({
+                undo: [
+                    ...[...removed].sort((a, b) => Number(b.type === "FRAME") - Number(a.type === "FRAME")).map(item => ({ type: "add" as const, item })),
+                ],
+                redo: changes,
+            })
         }
-    }, [send, boardId, record])
+    }, [applyOps, record])
 
     const paintSelected = (patch: Partial<BoardItem>) => {
-        selectedItems.forEach((item) => sendItem("update", { ...item, ...patch }))
+        const frames = getFrames(items)
+        selectedItems.forEach((item) => sendItem("update", { ...toWorld(item, frames), ...patch }))
     }
 
     const arrange = useCallback((move: StackMove) => {
         const ids = selectedIdsRef.current
         if (!ids.length) return
-        const changed = restack(itemsRef.current, ids, move)
+        const parents = new Set(itemsRef.current.filter(item => ids.includes(item.object_id)).map(item => item.frame_id))
+        const changed = [...parents].flatMap(parent => restack(itemsRef.current.filter(item => item.frame_id === parent), ids, move))
         const before = changed
             .map((item) => itemsRef.current.find((existing) => existing.object_id === item.object_id))
             .filter((item): item is BoardItem => Boolean(item))
@@ -364,7 +398,7 @@ function BoardSession({ boardId }: { boardId: number }) {
 
     const showText = tool === "text" || selected?.type === "TEXT"
     const showFill = selectedItems.length
-        ? selectedItems.every((item) => item.type === "FIGURE" && item.figure_type !== "ARROW")
+        ? selectedItems.every((item) => item.type === "FRAME" || (item.type === "FIGURE" && item.figure_type !== "ARROW"))
         : tool !== "line" && tool !== "pen" && tool !== "arrow" && tool !== "text"
 
     if (!boardReady) return null
@@ -380,17 +414,20 @@ function BoardSession({ boardId }: { boardId: number }) {
                     text={text}
                     selectedIds={selectedIds}
                     onSelect={setSelectedIds}
-                    onAdd={(item) => sendItem("add", item)}
+                    onAdd={(item, point) => sendItem("add", item, point)}
                     onAddItems={addItems}
                     imageInputRef={imageInputRef}
                     onUploadImages={uploadImages}
                     onUpdate={(item) => sendItem("update", item)}
+                    onMoveItems={moveItems}
                     onDeselect={() => {
                         setSelectedIds([])
                         setTool("select")
                     }}
                     background={background}
                     textEditLabel={t("v2.board.editText")}
+                    frameTitle={t("board.frameTitle")}
+                    frameTitleLabel={t("board.frameTitleLabel")}
                 />
 
                 <div className="pointer-events-none absolute inset-x-0 top-0 z-20 p-3">

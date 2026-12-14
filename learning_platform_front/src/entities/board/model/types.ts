@@ -24,7 +24,7 @@ export type BoardSchema = {
 
 export type BoardAction = "add" | "update" | "delete" | "snapshot" | "presence"
 
-export type BoardItemType = "LINE" | "FIGURE" | "TEXT" | "IMAGE"
+export type BoardItemType = "LINE" | "FIGURE" | "TEXT" | "IMAGE" | "FRAME"
 
 export type FigureType = "RECT" | "ELLIPSE" | "TRIANGLE" | "ARROW"
 
@@ -43,6 +43,9 @@ export interface BoardItem {
     height: number
     z_index?: number
     angle: number
+    frame_id?: string
+    title?: string
+    frame_title?: string
     figure_type?: FigureType
     points?: BoardPoint[]
     color?: string
