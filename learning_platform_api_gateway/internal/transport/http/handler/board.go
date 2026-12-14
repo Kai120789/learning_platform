@@ -255,8 +255,8 @@ func (b *BoardHandler) AddMediaToBoard(w http.ResponseWriter, r *http.Request) {
 
 	res, err := b.service.AddMediaToBoard(userID, int64(boardID), files)
 	if err != nil {
-		b.logger.Error("failed to create materials", zap.Error(err))
-		http.Error(w, "failed to create materials", http.StatusInternalServerError)
+		b.logger.Error("failed to add media to board", zap.Error(err))
+		http.Error(w, "failed to add media to board", http.StatusInternalServerError)
 		return
 	}
 

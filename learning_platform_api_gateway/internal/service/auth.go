@@ -57,8 +57,12 @@ func (a *AuthService) Login(loginReq authDto.LoginRequest) (*authDto.LoginRespon
 	}
 
 	isValid, err := a.client.CheckPassword(loginReq.Password, user.PasswordHash)
-	if err != nil || !isValid {
+	if err != nil {
 		return nil, err
+	}
+
+	if !isValid {
+		return nil, fmt.Errorf("invalid credentials")
 	}
 
 	res, err := a.client.Login(loginReq, user.UserID, user.Role)
