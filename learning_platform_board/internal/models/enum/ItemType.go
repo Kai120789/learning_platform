@@ -7,4 +7,5 @@ const (
 	TypeFigure ItemType = "FIGURE"
 	TypeText   ItemType = "TEXT"
 	TypeImage  ItemType = "IMAGE"
+	TypeFrame  ItemType = "FRAME"
 )

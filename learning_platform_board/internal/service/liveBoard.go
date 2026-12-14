@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"learning-platform/board/internal/dto"
 	"learning-platform/board/internal/models/enum"
 	mongoModels "learning-platform/board/internal/models/mongo"
@@ -55,6 +56,11 @@ func (l *LiveBoardService) AddBoardEvent(id, userID int64, msg dto.AddMessage) e
 		AuthorID: userID,
 	}
 
+	if msg.Item.FrameID != nil && !l.checkFrameExists(msg.Item.FrameID, room.Items) {
+		room.Version--
+		return fmt.Errorf("item use frame ID that not exists: %w", err)
+	}
+
 	err = l.mongo.InsertBoardEvent(boardEvent)
 	if err != nil {
 		room.Version--
@@ -91,6 +97,11 @@ func (l *LiveBoardService) UpdateBoardEvent(id, userID int64, msg dto.UpdateMess
 		AuthorID: userID,
 	}
 
+	if msg.Item.FrameID != nil && !l.checkFrameExists(msg.Item.FrameID, room.Items) {
+		room.Version--
+		return fmt.Errorf("item use frame ID that not exists: %w", err)
+	}
+
 	err = l.mongo.InsertBoardEvent(boardEvent)
 	if err != nil {
 		room.Version--
@@ -111,12 +122,36 @@ func (l *LiveBoardService) DeleteBoardEvents(id, userID int64, msg dto.DeleteMes
 	room.mu.Lock()
 	defer room.mu.Unlock()
 
+	var frameIDs []string
+	for _, objectID := range msg.ObjectIDs {
+		for _, item := range room.Items {
+			if objectID == item.ObjectID && item.Type == enum.TypeFrame {
+				frameIDs = append(frameIDs, objectID)
+			}
+		}
+	}
+
+	var childIDs []string
+	if len(frameIDs) != 0 {
+		for _, item := range room.Items {
+			if item.FrameID != nil {
+				for _, frameID := range frameIDs {
+					if *item.FrameID == frameID {
+						childIDs = append(childIDs, item.ObjectID)
+					}
+				}
+			}
+		}
+	}
+
+	allIDs := append(msg.ObjectIDs, childIDs...)
+
 	room.Version++
 	boardEvent := mongoModels.BoardEvent{
 		BoardID:   id,
 		Version:   room.Version,
 		Type:      msg.Envelope.Type,
-		ObjectIDs: msg.ObjectIDs,
+		ObjectIDs: allIDs,
 		AuthorID:  userID,
 	}
 
@@ -251,4 +286,15 @@ func nextZ(items []mongoModels.BoardItem) int64 {
 		}
 	}
 	return maxZ + 1
+}
+
+func (l *LiveBoardService) checkFrameExists(frameID *string, items []mongoModels.BoardItem) bool {
+	var possible bool
+	for _, item := range items {
+		if item.Type == enum.TypeFrame && *frameID == item.ObjectID {
+			possible = true
+		}
+	}
+
+	return possible
 }

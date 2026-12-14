@@ -5,6 +5,8 @@ import "learning-platform/board/internal/models/enum"
 type BoardItem struct {
 	ObjectID    string           `json:"object_id" bson:"object_id"`
 	AuthorID    int64            `json:"author_id" bson:"author_id"`
+	FrameID     *string          `json:"frame_id,omitempty" bson:"frame_id,omitempty"`
+	FrameTitle  *string          `json:"frame_title,omitempty" bson:"frame_title,omitempty"`
 	Type        enum.ItemType    `json:"type" bson:"type"`
 	Left        int64            `json:"left" bson:"left"`
 	Top         int64            `json:"top" bson:"top"`
