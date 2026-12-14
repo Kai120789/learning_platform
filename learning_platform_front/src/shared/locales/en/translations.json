@@ -488,6 +488,7 @@
     "board": {
         "back": "Back",
         "you": "Me",
+        "remoteCursor": "Participant {{id}}",
         "delete": "Delete",
         "customColor": "Custom color",
         "colors": {

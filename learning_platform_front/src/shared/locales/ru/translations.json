@@ -487,6 +487,7 @@
     "board": {
         "back": "Назад",
         "you": "Я",
+        "remoteCursor": "Участник {{id}}",
         "delete": "Удалить",
         "customColor": "Свой цвет",
         "colors": {

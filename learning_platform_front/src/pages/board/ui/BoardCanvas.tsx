@@ -1,4 +1,5 @@
-import type { BoardItem, BoardPoint } from "@/entities/board"
+import type { BoardCursorEvent, BoardCursorPosition, BoardItem, BoardPoint } from "@/entities/board"
+import { BoardCursorLayer } from "./BoardCursorLayer"
 import { isConnectionFigure } from "@/entities/board/model/figureTypes"
 import { framePaintOrder, getFrames, toWorld } from "../lib/frames"
 import { numberLineTicks, shapePaths } from "../lib/shapePaths"
@@ -125,6 +126,10 @@ type BoardCanvasProps = {
     onUpdate: (item: BoardItem, point?: Point) => void
     onMoveItems: (items: BoardItem[], point: Point) => void
     onDeselect: () => void
+    onCursorMove: (position: BoardCursorPosition | null) => void
+    subscribeCursors: (listener: (event: BoardCursorEvent) => void) => () => void
+    cursorNames: ReadonlyMap<number, string>
+    cursorColors: ReadonlyMap<number, string>
     background?: "dots" | "grid" | "none"
     textEditLabel?: string
     frameTitle: string
@@ -166,6 +171,10 @@ export function BoardCanvas({
     onUpdate,
     onMoveItems,
     onDeselect,
+    onCursorMove,
+    subscribeCursors,
+    cursorNames,
+    cursorColors,
     background = "dots",
     textEditLabel = "Text",
     frameTitle,
@@ -191,6 +200,19 @@ export function BoardCanvas({
     const [ghosts, setGhosts] = useState<BoardItem[] | null>(null)
     const [ghostExtra, setGhostExtra] = useState(false)
     const [editingId, setEditingId] = useState<string | null>(null)
+
+    useEffect(() => {
+        const hide = () => onCursorMove(null)
+        const onVisibilityChange = () => {
+            if (document.hidden) hide()
+        }
+        window.addEventListener("blur", hide)
+        document.addEventListener("visibilitychange", onVisibilityChange)
+        return () => {
+            window.removeEventListener("blur", hide)
+            document.removeEventListener("visibilitychange", onVisibilityChange)
+        }
+    }, [onCursorMove])
 
     const commitCamera = useCallback((next: Camera) => {
         cameraRef.current = next
@@ -249,8 +271,7 @@ export function BoardCanvas({
         rememberGhosts(null, false)
     }, [rememberGhosts])
 
-    const worldFromClient = useCallback((clientX: number, clientY: number) => {
-        const rect = svgRef.current?.getBoundingClientRect()
+    const worldFromClient = useCallback((clientX: number, clientY: number, rect = svgRef.current?.getBoundingClientRect()) => {
         const current = cameraRef.current
         if (!rect) return { left: 0, top: 0 }
         return {
@@ -297,8 +318,8 @@ export function BoardCanvas({
 
     const inkSpacing = () => Math.max(0.6, 1.4 / cameraRef.current.zoom)
 
-    const worldPoint = (event: ReactPointerEvent) => {
-        const point = worldFromClient(event.clientX, event.clientY)
+    const worldPoint = (event: ReactPointerEvent, rect?: DOMRect) => {
+        const point = worldFromClient(event.clientX, event.clientY, rect)
         return { x: point.left, y: point.top }
     }
 
@@ -530,6 +551,14 @@ export function BoardCanvas({
     }
 
     const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+        let point: Point | null = null
+        if (event.isPrimary && event.pointerType !== "touch") {
+            const rect = event.currentTarget.getBoundingClientRect()
+            const inside = event.clientX >= rect.left && event.clientX < rect.right
+                && event.clientY >= rect.top && event.clientY < rect.bottom
+            point = inside ? worldPoint(event, rect) : null
+            onCursorMove(point)
+        }
         const drag = dragRef.current
         if (!drag) return
         if (drag.mode === "pen") {
@@ -542,7 +571,7 @@ export function BoardCanvas({
         if (drag.mode === "move" || drag.mode === "resize" || drag.mode === "endpoint" || drag.mode === "marquee" || drag.mode === "rotate") {
             drag.changed = drag.changed || screenMoved(drag.clientX, drag.clientY, event)
         }
-        syncGesture(worldPoint(event), { shift: event.shiftKey, alt: event.altKey })
+        syncGesture(point ?? worldPoint(event), { shift: event.shiftKey, alt: event.altKey })
     }
 
     const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -700,7 +729,11 @@ export function BoardCanvas({
                 className="absolute inset-0 h-full w-full touch-none select-none"
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
+                onPointerLeave={() => onCursorMove(null)}
+                onPointerCancel={event => {
+                    onCursorMove(null)
+                    onPointerUp(event)
+                }}
                 onDragOver={(event) => {
                     if (!event.dataTransfer.types.includes("Files")) return
                     event.preventDefault()
@@ -861,6 +894,8 @@ export function BoardCanvas({
                         onRotate={(event) => onRotatePointerDown(event, item)}
                     />
                 ))}
+                <BoardCursorLayer subscribe={subscribeCursors} userId={authorId}
+                    names={cursorNames} colors={cursorColors} camera={camera} />
             </svg>
             <div className="absolute right-4 bottom-4 z-20 flex items-center gap-0.5 rounded-xl border border-border bg-background p-1 shadow-lg">
                 <ZoomButton label="−" onClick={() => zoomBy(1 / 1.15)} />

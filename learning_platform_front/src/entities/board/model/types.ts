@@ -25,7 +25,7 @@ export type BoardSchema = {
     error?: string
 }
 
-export type BoardAction = "add" | "update" | "delete" | "snapshot" | "presence"
+export type BoardAction = "add" | "update" | "delete" | "snapshot" | "presence" | "cursor"
 
 export type BoardItemType = "LINE" | "FIGURE" | "TEXT" | "IMAGE" | "FRAME"
 
@@ -88,6 +88,17 @@ export interface PresenceMessage {
     user_ids: number[] | null
 }
 
+export type BoardCursorPosition = { x: number; y: number }
+
+export interface BoardCursorUpdate {
+    envelope: BoardEnvelope & { type: "cursor" }
+    position: BoardCursorPosition | null
+}
+
+export interface BoardCursorMessage extends BoardCursorUpdate {
+    user_id: number
+}
+
 export type BoardClientMessage = AddMessage | UpdateMessage | DeleteMessage
 
-export type BoardSocketMessage = SnapshotMessage | BoardClientMessage | PresenceMessage
+export type BoardSocketMessage = SnapshotMessage | BoardClientMessage | PresenceMessage | BoardCursorMessage

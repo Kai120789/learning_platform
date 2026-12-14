@@ -36,6 +36,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
 import { isLineTool, moveItem, nextZIndex, restack, roundItem, type BoardTool, type StackMove } from "../lib/items"
 import { getFrames, toStorage, type FramePoint } from "../lib/frames"
+import { boardCursorColor, boardCursorColors } from "../lib/cursorColors"
 import { useBoardImageUpload } from "../lib/useBoardImageUpload"
 import { BoardCanvas } from "./BoardCanvas"
 import { BoardColorDock } from "./BoardColorDock"
@@ -108,7 +109,8 @@ function BoardSession({ boardId }: { boardId: number }) {
     const canEdit = useCanEdit()
     const userData = useAppSelector(getUserFullData)
     const userId = userData?.user.userID ?? 0
-    const { items, presenceIds, presenceSeen, hasSnapshot, send, status, reconnect } = useBoardSocket(boardReady ? boardId : 0)
+    const { items, presenceIds, presenceSeen, hasSnapshot, send, sendCursor, subscribeCursors, status, reconnect } =
+        useBoardSocket(boardReady ? boardId : 0)
     const [searchParams] = useSearchParams()
     const fromLesson = Number(searchParams.get("lesson")) || null
     useDocumentTitle(t("board.title", { defaultValue: t("tabs.board") }))
@@ -391,6 +393,8 @@ function BoardSession({ boardId }: { boardId: number }) {
         }
         : null
     const shownPeople = presenceSeen ? (people ?? []).filter(person => presenceIds.includes(person.id)) : (selfPerson ? [selfPerson] : [])
+    const cursorColors = useMemo(() => boardCursorColors(presenceIds), [presenceIds])
+    const cursorNames = new Map(shownPeople.map(person => [person.id, personName(person)]))
 
     const editingSelection = selectedItems.length > 0
     const strokeItems = selectedItems.filter(item => item.type !== "TEXT")
@@ -420,6 +424,10 @@ function BoardSession({ boardId }: { boardId: number }) {
                     onUploadImages={uploadImages}
                     onUpdate={(item) => sendItem("update", item)}
                     onMoveItems={moveItems}
+                    onCursorMove={sendCursor}
+                    subscribeCursors={subscribeCursors}
+                    cursorNames={cursorNames}
+                    cursorColors={cursorColors}
                     onDeselect={() => {
                         setSelectedIds([])
                         setTool("select")
@@ -494,7 +502,7 @@ function BoardSession({ boardId }: { boardId: number }) {
                             {t(isUploading ? "board.imageUpload.uploading" : "board.imageUpload.waiting")}
                         </div>
                     )}
-                    <BoardPeople people={shownPeople} selfId={userId} youLabel={t("board.you")} />
+                    <BoardPeople people={shownPeople} selfId={userId} youLabel={t("board.you")} colors={cursorColors} />
 
                     {selectedIds.length > 0 && (
                         <div className="pointer-events-auto absolute top-3 left-1/2 flex h-10 -translate-x-1/2 items-center gap-0.5 rounded-xl border border-border bg-background px-1 shadow-lg">
@@ -651,21 +659,24 @@ function BoardPeople({
     people,
     selfId,
     youLabel,
+    colors,
 }: {
     people: UserShortInfo[]
     selfId: number
     youLabel: string
+    colors: ReadonlyMap<number, string>
 }) {
     if (people.length === 0) return null
 
     return (
         <div className="pointer-events-auto absolute top-3 right-3 flex max-h-52 w-max flex-col overflow-y-auto rounded-xl border border-border bg-background py-1 shadow-lg">
             {people.map((person) => {
-                const name = [person.name, person.surname].map((part) => part.trim()).filter(Boolean).join(" ")
+                const name = personName(person)
                 const initials = `${person.name?.[0] ?? ""}${person.surname?.[0] ?? ""}`.toUpperCase() || "?"
                 return (
                     <div key={person.id} className="flex h-10 items-center gap-2 px-4">
-                        <Avatar size="sm" className="shrink-0">
+                        <Avatar size="sm" className="shrink-0 outline-2 outline-offset-1"
+                            style={{ outlineColor: colors.get(person.id) ?? boardCursorColor(person.id) }}>
                             <AvatarFallback className="text-[10px] font-medium">{initials}</AvatarFallback>
                         </Avatar>
                         <span className="text-sm font-medium whitespace-nowrap">{name || String(person.id)}</span>
@@ -682,6 +693,10 @@ function BoardPeople({
             })}
         </div>
     )
+}
+
+function personName(person: UserShortInfo) {
+    return [person.name, person.surname].map(part => part.trim()).filter(Boolean).join(" ")
 }
 
 function commonColor(values: string[], fallback: string): string | null {
