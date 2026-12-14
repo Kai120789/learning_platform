@@ -1,5 +1,7 @@
 import type { BoardItem, BoardPoint } from "@/entities/board"
+import { isConnectionFigure } from "@/entities/board/model/figureTypes"
 import { framePaintOrder, getFrames, toWorld } from "../lib/frames"
+import { numberLineTicks, shapePaths } from "../lib/shapePaths"
 import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react"
 import {
     appendInk,
@@ -8,6 +10,7 @@ import {
     constrainPoint,
     finishInk,
     idsInMarquee,
+    isLineTool,
     itemFromClick,
     itemFromDrag,
     itemFromInk,
@@ -575,7 +578,7 @@ export function BoardCanvas({
             const adjusted = constrainPoint(drag.origin.x, drag.origin.y, drag.point.x, drag.point.y, {
                 shift: drag.shift,
                 alt: drag.alt,
-                kind: drag.tool === "line" || drag.tool === "arrow" ? "line" : "box",
+                kind: isLineTool(drag.tool) ? "line" : "box",
             })
             const item = itemFromDrag({
                 tool: drag.tool,
@@ -626,7 +629,7 @@ export function BoardCanvas({
             ...constrainPoint(draft.origin.x, draft.origin.y, draft.point.x, draft.point.y, {
                 shift: draft.shift,
                 alt: draft.alt,
-                kind: draft.tool === "line" || draft.tool === "arrow" ? "line" : "box",
+                kind: isLineTool(draft.tool) ? "line" : "box",
             }),
             color,
             fill,
@@ -719,7 +722,7 @@ export function BoardCanvas({
                     <pattern id="board-grid" width="24" height="24" patternUnits="userSpaceOnUse">
                         <path d="M 24 0 L 0 0 0 24" fill="none" className="stroke-foreground/25" strokeWidth="1" />
                     </pattern>
-                    {painted.map((item) => item.figure_type === "ARROW" ? (
+                    {[...painted, ...(preview ? [{ ...preview, object_id: "preview" }] : [])].map((item) => isConnectionFigure(item.figure_type) ? (
                         <marker
                             key={item.object_id}
                             id={markerId(item.object_id)}
@@ -727,16 +730,11 @@ export function BoardCanvas({
                             markerHeight="8"
                             refX="7"
                             refY="4"
-                            orient="auto"
+                            orient="auto-start-reverse"
                         >
                             <path d="M0,0 L8,4 L0,8 Z" fill={item.color || "#111827"} />
                         </marker>
                     ) : null)}
-                    {preview?.figure_type === "ARROW" && (
-                        <marker id={markerId("preview")} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                            <path d="M0,0 L8,4 L0,8 Z" fill={preview.color || "#111827"} />
-                        </marker>
-                    )}
                 </defs>
                 <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
                     <rect
@@ -906,7 +904,7 @@ function SelectionChrome({
     onEndpoint: (event: ReactPointerEvent, index: number) => void
     onRotate: (event: ReactPointerEvent) => void
 }) {
-    const straight = item.figure_type === "ARROW" || (item.type === "LINE" && (item.points?.length ?? 2) === 2)
+    const straight = isConnectionFigure(item.figure_type) || (item.type === "LINE" && (item.points?.length ?? 2) === 2)
     const cx = (item.left + item.width / 2) * camera.zoom + camera.x
     const cy = (item.top + item.height / 2) * camera.zoom + camera.y
     const top = item.top * camera.zoom + camera.y
@@ -1127,30 +1125,25 @@ function BoardShapeBody({
         )
     }
 
-    if (item.type === "LINE" || item.figure_type === "ARROW") {
+    if (item.type === "LINE" || isConnectionFigure(item.figure_type)) {
         const [start, end] = item.points ?? [
             { left: item.left, top: item.top },
             { left: item.left + item.width, top: item.top + item.height },
         ]
+        const dx = (end.left - start.left) / 2
+        const middleX = start.left + dx
+        const ends = `${end.left} ${end.top}`
+        let segment = `L ${ends}`
+        if (item.figure_type === "ELBOW_ARROW") segment = `H ${middleX} V ${end.top} H ${end.left}`
+        if (item.figure_type === "CURVED_ARROW") segment = `C ${middleX} ${start.top}, ${middleX} ${end.top}, ${ends}`
+        const path = `M ${start.left} ${start.top} ${segment}`
+        const marker = `url(#${markerId(item.object_id)})`
         return (
             <g {...common}>
-                <line
-                    x1={start?.left}
-                    y1={start?.top}
-                    x2={end?.left}
-                    y2={end?.top}
-                    stroke="transparent"
-                    strokeWidth="16"
-                />
-                <line
-                    x1={start?.left}
-                    y1={start?.top}
-                    x2={end?.left}
-                    y2={end?.top}
-                    stroke={stroke}
-                    strokeWidth={strokeWidth}
-                    markerEnd={item.figure_type === "ARROW" ? `url(#${markerId(item.object_id)})` : undefined}
-                />
+                <path d={path} fill="none" stroke="transparent" strokeWidth="16" />
+                <path d={path} fill="none" stroke={stroke} strokeWidth={strokeWidth}
+                    markerStart={item.figure_type === "DOUBLE_ARROW" ? marker : undefined}
+                    markerEnd={isConnectionFigure(item.figure_type) ? marker : undefined} />
             </g>
         )
     }
@@ -1235,6 +1228,31 @@ function BoardShapeBody({
                 stroke={stroke}
                 strokeWidth={strokeWidth}
             />
+        )
+    }
+
+    const shape = item.figure_type && !isConnectionFigure(item.figure_type)
+        ? shapePaths[item.figure_type]
+        : undefined
+    if (shape && item.figure_type !== "RECT") {
+        const labelSize = Math.min(14, item.width / 13, item.height / 3)
+        return (
+            <g {...common}>
+                <svg x={item.left} y={item.top} width={item.width} height={item.height}
+                    viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">
+                    <g stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" fill="none">
+                        {shape.outline && <path d={shape.outline} fill={shapeFill} fillRule="evenodd" vectorEffect="non-scaling-stroke" />}
+                        {shape.details && <path d={shape.details} vectorEffect="non-scaling-stroke" />}
+                        {shape.hidden && <path d={shape.hidden} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
+                    </g>
+                </svg>
+                {item.figure_type === "NUMBER_LINE" && numberLineTicks.map((x, index) => (
+                    <text key={x} x={item.left + item.width * x / 100} y={item.top + item.height * 0.57 + labelSize + 2}
+                        textAnchor="middle" fill={stroke} fontSize={labelSize} className="select-none">
+                        {index < 2 ? `−${2 - index}` : index - 2}
+                    </text>
+                ))}
+            </g>
         )
     }
 

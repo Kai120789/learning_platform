@@ -1,3 +1,6 @@
+import type { FigureType } from "./figureTypes"
+export type { FigureType } from "./figureTypes"
+
 export type Board = {
     id: number
     title: string
@@ -25,8 +28,6 @@ export type BoardSchema = {
 export type BoardAction = "add" | "update" | "delete" | "snapshot" | "presence"
 
 export type BoardItemType = "LINE" | "FIGURE" | "TEXT" | "IMAGE" | "FRAME"
-
-export type FigureType = "RECT" | "ELLIPSE" | "TRIANGLE" | "ARROW"
 
 export interface BoardPoint {
     left: number

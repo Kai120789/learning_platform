@@ -11,11 +11,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/Tooltip"
 import {
     Ban,
     ArrowLeft,
-    ArrowUpRight,
     BringToFront,
     ChevronsDown,
     ChevronsUp,
-    Circle,
     Grid3x3,
     Grip,
     Frame,
@@ -30,10 +28,7 @@ import {
     WifiOff,
     Loader2,
     SendToBack,
-    Slash,
-    Square,
     Trash2,
-    Triangle,
     Type,
     type LucideIcon,
 } from "lucide-react"
@@ -41,19 +36,18 @@ import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
-import { moveItem, nextZIndex, restack, roundItem, type BoardTool, type StackMove } from "../lib/items"
+import { isLineTool, moveItem, nextZIndex, restack, roundItem, type BoardTool, type StackMove } from "../lib/items"
 import { getFrames, toStorage, toWorld, type FramePoint } from "../lib/frames"
 import { useBoardImageUpload } from "../lib/useBoardImageUpload"
 import { BoardCanvas } from "./BoardCanvas"
+import { BoardShapePicker } from "./BoardShapePicker"
+import { isConnectionFigure } from "@/entities/board/model/figureTypes"
 
-const tools: { id: BoardTool | "image"; icon: LucideIcon; key?: string }[] = [
+const tools: ({ id: BoardTool | "image"; icon: LucideIcon; key?: string } | { id: "lines" | "shapes" })[] = [
     { id: "select", icon: MousePointer2, key: "V" },
-    { id: "line", icon: Slash, key: "L" },
     { id: "pen", icon: Pencil, key: "P" },
-    { id: "rect", icon: Square, key: "R" },
-    { id: "ellipse", icon: Circle, key: "O" },
-    { id: "triangle", icon: Triangle },
-    { id: "arrow", icon: ArrowUpRight },
+    { id: "lines" },
+    { id: "shapes" },
     { id: "text", icon: Type, key: "T" },
     { id: "image", icon: ImageIcon },
     { id: "frame", icon: Frame, key: "F" },
@@ -344,6 +338,7 @@ function BoardSession({ boardId }: { boardId: number }) {
             }
             const nextTool = toolByKey[event.key.toLowerCase()]
             if (nextTool && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+                if (nextTool !== "select") setSelectedIds([])
                 setTool(nextTool)
                 return
             }
@@ -398,8 +393,8 @@ function BoardSession({ boardId }: { boardId: number }) {
 
     const showText = tool === "text" || selected?.type === "TEXT"
     const showFill = selectedItems.length
-        ? selectedItems.every((item) => item.type === "FRAME" || (item.type === "FIGURE" && item.figure_type !== "ARROW"))
-        : tool !== "line" && tool !== "pen" && tool !== "arrow" && tool !== "text"
+        ? selectedItems.every((item) => item.type === "FRAME" || (item.type === "FIGURE" && !isConnectionFigure(item.figure_type)))
+        : !isLineTool(tool) && tool !== "pen" && tool !== "text"
 
     if (!boardReady) return null
 
@@ -562,31 +557,38 @@ function BoardSession({ boardId }: { boardId: number }) {
                     "flex gap-1 rounded-xl border border-border bg-background p-1.5 shadow-lg",
                     dock === "bottom" ? "flex-row" : "flex-col",
                 )}>
-                    {tools.map((oneTool) => {
-                        const Icon = oneTool.icon
-                        const active = tool === oneTool.id
+                    {tools.map((button) => {
+                        if (!("icon" in button)) {
+                            return <BoardShapePicker key={button.id} group={button.id} tool={tool} side={tooltipSide}
+                                onTool={(next) => {
+                                    setSelectedIds([])
+                                    setTool(next)
+                                }} />
+                        }
+                        const { id, icon: Icon, key } = button
+                        const active = tool === id
                         return (
-                            <Tooltip key={oneTool.id}>
+                            <Tooltip key={id}>
                                 <TooltipTrigger
                                     type="button"
-                                    aria-label={t(`board.tools.${oneTool.id}`)}
-                                    aria-pressed={oneTool.id === "image" ? undefined : active}
+                                    aria-label={t(`board.tools.${id}`)}
+                                    aria-pressed={id === "image" ? undefined : active}
                                     onClick={() => {
-                                        if (oneTool.id === "image") imageInputRef.current?.click()
-                                        else setTool(oneTool.id)
+                                        if (id === "image") imageInputRef.current?.click()
+                                        else setTool(id)
                                     }}
                                     className={cn(
                                         "flex size-9 items-center justify-center rounded-xl transition-colors",
                                         active
                                             ? "bg-[#0d99ff] text-white"
-                                            : "text-foreground hover:bg-accent"
+                                            : "text-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                                     )}
                                 >
                                     <Icon className="size-4" />
                                 </TooltipTrigger>
                                 <TooltipContent side={tooltipSide} sideOffset={8}>
-                                    {t(`board.tools.${oneTool.id}`)}
-                                    {oneTool.key ? ` · ${oneTool.key}` : ""}
+                                    {t(`board.tools.${id}`)}
+                                    {key ? ` · ${key}` : ""}
                                 </TooltipContent>
                             </Tooltip>
                         )
@@ -612,7 +614,7 @@ function BoardSession({ boardId }: { boardId: number }) {
                             type="button"
                             aria-label={t(`board.dock.${dock}`)}
                             onClick={() => placeDock(dockOrder[(dockOrder.indexOf(dock) + 1) % dockOrder.length])}
-                            className="flex size-9 items-center justify-center rounded-xl text-foreground hover:bg-accent"
+                            className="flex size-9 items-center justify-center rounded-xl text-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                         >
                             <DockIcon className="size-4" />
                         </TooltipTrigger>
@@ -625,7 +627,7 @@ function BoardSession({ boardId }: { boardId: number }) {
                             type="button"
                             aria-label={t(`board.background.${background}`)}
                             onClick={cycleBackground}
-                            className="flex size-9 items-center justify-center rounded-xl text-foreground hover:bg-accent"
+                            className="flex size-9 items-center justify-center rounded-xl text-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                         >
                             <BackgroundIcon className="size-4" />
                         </TooltipTrigger>

@@ -1,7 +1,12 @@
 import { translate } from "@/shared/lib/translate"
 import type { BoardItem, BoardPoint, FigureType } from "@/entities/board"
+import { isConnectionFigure } from "@/entities/board/model/figureTypes"
 
-export type BoardTool = "select" | "line" | "pen" | "rect" | "ellipse" | "triangle" | "arrow" | "text" | "frame"
+export type BoardTool = "select" | "line" | "pen" | "text" | "frame" | Lowercase<FigureType>
+
+export function isLineTool(tool: BoardTool) {
+    return tool === "line" || isConnectionFigure(tool.toUpperCase() as FigureType)
+}
 
 export const PEN_STROKE_WIDTH = 3
 
@@ -96,7 +101,7 @@ export function itemBox(item: BoardItem): WorldBox {
     let top = item.top
     let right = item.left + item.width
     let bottom = item.top + item.height
-    if ((item.type === "LINE" || item.figure_type === "ARROW") && item.points?.length) {
+    if ((item.type === "LINE" || isConnectionFigure(item.figure_type)) && item.points?.length) {
         const xs = item.points.map((point) => point.left)
         const ys = item.points.map((point) => point.top)
         left = Math.min(...xs)
@@ -147,6 +152,7 @@ export function resizeItem(item: BoardItem, handle: ResizeHandle, x: number, y: 
     const right0 = left0 + item.width
     const bottom0 = top0 + item.height
     const ratio = item.width > 0 && item.height > 0 ? item.width / item.height : 1
+    const keepRatio = options.shift || item.figure_type === "SQUARE" || item.figure_type === "CIRCLE"
     const west = handle === "nw" || handle === "w" || handle === "sw"
     const east = handle === "ne" || handle === "e" || handle === "se"
     const north = handle === "nw" || handle === "n" || handle === "ne"
@@ -158,7 +164,7 @@ export function resizeItem(item: BoardItem, handle: ResizeHandle, x: number, y: 
         const cy = (top0 + bottom0) / 2
         let halfW = west || east ? Math.abs(x - cx) : item.width / 2
         let halfH = north || south ? Math.abs(y - cy) : item.height / 2
-        if (options.shift) {
+        if (keepRatio) {
             if (corner) {
                 if (halfW >= halfH * ratio) halfH = halfW / ratio
                 else halfW = halfH * ratio
@@ -181,7 +187,7 @@ export function resizeItem(item: BoardItem, handle: ResizeHandle, x: number, y: 
     let width = west || east ? (west ? anchorX - x : x - anchorX) : item.width
     let height = north || south ? (north ? anchorY - y : y - anchorY) : item.height
 
-    if (options.shift) {
+    if (keepRatio) {
         if (corner) {
             if (Math.abs(width) >= Math.abs(height) * ratio) height = Math.sign(height || 1) * Math.abs(width) / ratio
             else width = Math.sign(width || 1) * Math.abs(height) * ratio
@@ -535,12 +541,21 @@ export function itemFromDrag(options: {
     color: string
     fill: string
 }): BoardItem | null {
-    const box = bounds(options.startX, options.startY, options.x, options.y)
+    const line = isLineTool(options.tool)
+    let box = bounds(options.startX, options.startY, options.x, options.y)
+    const equalSides = options.tool === "square" || options.tool === "circle"
     const distance = Math.hypot(options.x - options.startX, options.y - options.startY)
-    if (options.tool === "line" || options.tool === "arrow") {
+    if (line) {
         if (distance < 4) return null
     } else if (box.width < 4 || box.height < 4) {
-        return null
+        if (distance >= 4 || options.tool === "frame") return null
+        const height = equalSides ? 120 : 90
+        box = { left: options.startX - 60, top: options.startY - height / 2, width: 120, height }
+    } else if (equalSides) {
+        const side = Math.max(box.width, box.height)
+        if (options.x < options.startX) box.left += box.width - side
+        if (options.y < options.startY) box.top += box.height - side
+        box.width = box.height = side
     }
 
     const figure = options.tool === "line" || options.tool === "frame" ? undefined : options.tool.toUpperCase() as FigureType
@@ -552,11 +567,11 @@ export function itemFromDrag(options: {
         figure_type: figure,
         ...box,
         angle: 0,
-        points: options.tool === "line" || options.tool === "arrow"
+        points: line
             ? pointsOf(options.startX, options.startY, options.x, options.y)
             : undefined,
         color: options.color,
-        fill: options.tool === "frame" ? "#ffffff" : options.tool === "line" || options.tool === "arrow" ? undefined : options.fill,
+        fill: options.tool === "frame" ? "#ffffff" : line ? undefined : options.fill,
         stroke_width: 2,
     })
 }
