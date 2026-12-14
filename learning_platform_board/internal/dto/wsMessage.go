@@ -11,6 +11,11 @@ type Envelope struct {
 	Version int64           `json:"version"`
 }
 
+type CursorPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
 type SnapshotMessage struct {
 	Envelope Envelope                `json:"envelope"`
 	Items    []mongoModels.BoardItem `json:"items"`
@@ -31,4 +36,10 @@ type DeleteMessage struct {
 type PresenceMessage struct {
 	Envelope Envelope `json:"envelope"`
 	UserIDs  []int64  `json:"user_ids"`
+}
+
+type CursorMessage struct {
+	Envelope Envelope        `json:"envelope"`
+	Position *CursorPosition `json:"position"`
+	UserID   int64           `json:"user_id"`
 }

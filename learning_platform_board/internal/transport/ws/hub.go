@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"github.com/coder/websocket"
@@ -110,6 +111,43 @@ func (h *Hub) Broadcast(
 		if err := h.live.DeleteBoardEvents(boardID, userID, msg); err != nil {
 			return
 		}
+	case enum.Cursor:
+		var position struct {
+			Position json.RawMessage `json:"position"`
+		}
+		if err := json.Unmarshal(payload, &position); err != nil || len(position.Position) == 0 {
+			return
+		}
+		msg := dto.CursorMessage{
+			Envelope: dto.Envelope{
+				Type:    enum.Cursor,
+				BoardID: boardID,
+				Version: 0,
+			},
+			UserID: userID,
+		}
+
+		if !bytes.Equal(position.Position, []byte("null")) {
+			var point struct {
+				X *float64 `json:"x"`
+				Y *float64 `json:"y"`
+			}
+			if err := json.Unmarshal(position.Position, &point); err != nil ||
+				point.X == nil || point.Y == nil {
+				return
+			}
+
+			msg.Position = &dto.CursorPosition{
+				X: *point.X,
+				Y: *point.Y,
+			}
+		}
+
+		encoded, err := json.Marshal(msg)
+		if err != nil {
+			return
+		}
+		payload = encoded
 	default:
 		return
 	}

@@ -8,4 +8,5 @@ const (
 	DeleteItems ActionType = "delete"
 	GetSnapshot ActionType = "snapshot"
 	Presence    ActionType = "presence"
+	Cursor      ActionType = "cursor"
 )
