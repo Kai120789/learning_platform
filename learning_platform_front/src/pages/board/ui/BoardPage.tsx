@@ -4,9 +4,7 @@ import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { getUserFullData, getUsersShortInfo, useCanEdit, type UserShortInfo } from "@/entities/user"
 import { cn } from "@/shared/lib/utils"
 import { Avatar, AvatarFallback } from "@/shared/ui/Avatar"
-import { Input } from "@/shared/ui/Input"
 import { Separator } from "@/shared/ui/Separator"
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/Popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/Tooltip"
 import {
     Ban,
@@ -32,14 +30,15 @@ import {
     Type,
     type LucideIcon,
 } from "lucide-react"
-import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react"
+import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
 import { isLineTool, moveItem, nextZIndex, restack, roundItem, type BoardTool, type StackMove } from "../lib/items"
-import { getFrames, toStorage, toWorld, type FramePoint } from "../lib/frames"
+import { getFrames, toStorage, type FramePoint } from "../lib/frames"
 import { useBoardImageUpload } from "../lib/useBoardImageUpload"
 import { BoardCanvas } from "./BoardCanvas"
+import { BoardColorDock } from "./BoardColorDock"
 import { BoardShapePicker } from "./BoardShapePicker"
 import { isConnectionFigure } from "@/entities/board/model/figureTypes"
 
@@ -56,15 +55,6 @@ const tools: ({ id: BoardTool | "image"; icon: LucideIcon; key?: string } | { id
 type ToolDock = "left" | "right" | "bottom"
 
 const DOCK_KEY = "board-tool-dock"
-
-const strokePalette = [
-    "#111827", "#6b7280", "#ffffff",
-    "#ef4444", "#f97316", "#eab308",
-    "#22c55e", "#14b8a6", "#0d99ff",
-    "#6366f1", "#a855f7", "#ec4899",
-]
-
-const fillPalette = ["transparent", ...strokePalette]
 
 const dockOrder: ToolDock[] = ["left", "right", "bottom"]
 
@@ -131,10 +121,15 @@ function BoardSession({ boardId }: { boardId: number }) {
     const [people, setPeople] = useState<UserShortInfo[] | null>(null)
     const [tool, setTool] = useState<BoardTool>("select")
     const [color, setColor] = useState("#111827")
+    const [textColor, setTextColor] = useState("#111827")
     const [fill, setFill] = useState("#ffffff")
     const [text, setText] = useState(() => t("v2.board.defaultText"))
     const imageInputRef = useRef<HTMLInputElement>(null)
     const [selection, setSelectedIds] = useState<string[]>([])
+    const changeTool = useCallback((next: BoardTool) => {
+        if (next !== "select") setSelectedIds([])
+        setTool(next)
+    }, [])
     const undoStack = useRef<HistoryEntry[]>([])
     const redoStack = useRef<HistoryEntry[]>([])
     const [historyCounts, setHistoryCounts] = useState({ undo: 0, redo: 0 })
@@ -176,7 +171,10 @@ function BoardSession({ boardId }: { boardId: number }) {
 
     const [dock, setDock] = useState<ToolDock>(() => readDock())
     const [background, setBackground] = useState<BoardBackground>(() => readBackground())
-    const selectedIds = selection.filter(id => items.some(item => item.object_id === id))
+    const selectedIds = useMemo(
+        () => tool === "select" ? selection.filter(id => items.some(item => item.object_id === id)) : [],
+        [items, selection, tool],
+    )
     const selectedIdsRef = useRef(selectedIds)
     const itemsRef = useRef(items)
     useLayoutEffect(() => {
@@ -218,7 +216,7 @@ function BoardSession({ boardId }: { boardId: number }) {
         const changes: HistoryOp[] = [{ type, item: stamped }, ...shifted.map(child => ({ type: "update" as const, item: child }))]
         const ok = applyOps(changes)
         if (ok && type === "add") {
-            setSelectedIds([item.object_id])
+            if (tool === "select" || item.type === "FRAME") setSelectedIds([item.object_id])
             if (item.type === "FRAME") setTool("select")
             record({ undo: [{ type: "delete", ids: [item.object_id] }], redo: [{ type: "add", item: stamped }] })
         }
@@ -294,9 +292,13 @@ function BoardSession({ boardId }: { boardId: number }) {
         }
     }, [applyOps, record])
 
-    const paintSelected = (patch: Partial<BoardItem>) => {
-        const frames = getFrames(items)
-        selectedItems.forEach((item) => sendItem("update", { ...toWorld(item, frames), ...patch }))
+    const paintSelected = (itemsToPaint: BoardItem[], key: "color" | "fill" | "text", value: string) => {
+        const targets = itemsToPaint.filter(item => item[key] !== value)
+        if (!targets.length) return
+        const redo = targets.map(item => ({ type: "update" as const, item: { ...item, [key]: value } }))
+        if (applyOps(redo)) {
+            record({ undo: targets.map(item => ({ type: "update", item })), redo })
+        }
     }
 
     const arrange = useCallback((move: StackMove) => {
@@ -338,8 +340,7 @@ function BoardSession({ boardId }: { boardId: number }) {
             }
             const nextTool = toolByKey[event.key.toLowerCase()]
             if (nextTool && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-                if (nextTool !== "select") setSelectedIds([])
-                setTool(nextTool)
+                changeTool(nextTool)
                 return
             }
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
@@ -365,7 +366,7 @@ function BoardSession({ boardId }: { boardId: number }) {
 
         window.addEventListener("keydown", onKeyDown)
         return () => window.removeEventListener("keydown", onKeyDown)
-    }, [remove, arrange, undo, redo])
+    }, [remove, arrange, undo, redo, changeTool])
 
     const placeDock = (next: ToolDock) => {
         setDock(next)
@@ -391,10 +392,14 @@ function BoardSession({ boardId }: { boardId: number }) {
         : null
     const shownPeople = presenceSeen ? (people ?? []).filter(person => presenceIds.includes(person.id)) : (selfPerson ? [selfPerson] : [])
 
-    const showText = tool === "text" || selected?.type === "TEXT"
-    const showFill = selectedItems.length
-        ? selectedItems.every((item) => item.type === "FRAME" || (item.type === "FIGURE" && !isConnectionFigure(item.figure_type)))
-        : !isLineTool(tool) && tool !== "pen" && tool !== "text"
+    const editingSelection = selectedItems.length > 0
+    const strokeItems = selectedItems.filter(item => item.type !== "TEXT")
+    const textItems = selectedItems.filter(item => item.type === "TEXT")
+    const fillItems = selectedItems.filter(item => item.type === "FRAME" || (item.type === "FIGURE" && !isConnectionFigure(item.figure_type)))
+    const showStroke = editingSelection ? strokeItems.length > 0 : tool !== "text"
+    const showTextColor = editingSelection ? textItems.length > 0 : tool === "text"
+    const showFill = editingSelection ? fillItems.length > 0 : !isLineTool(tool) && tool !== "pen" && tool !== "text"
+    const textValue = selected?.type === "TEXT" ? selected.text ?? "" : tool === "text" ? text : undefined
 
     if (!boardReady) return null
 
@@ -404,13 +409,13 @@ function BoardSession({ boardId }: { boardId: number }) {
                     items={items}
                     tool={tool}
                     authorId={userId}
-                    color={selected?.color || color}
-                    fill={selected?.fill || fill}
+                    color={tool === "text" ? textColor : color}
+                    fill={fill}
                     text={text}
                     selectedIds={selectedIds}
                     onSelect={setSelectedIds}
                     onAdd={(item, point) => sendItem("add", item, point)}
-                    onAddItems={addItems}
+                    onAddItems={(next) => addItems(next, tool === "select")}
                     imageInputRef={imageInputRef}
                     onUploadImages={uploadImages}
                     onUpdate={(item) => sendItem("update", item)}
@@ -526,44 +531,16 @@ function BoardSession({ boardId }: { boardId: number }) {
                     dock === "right" && "top-1/2 right-3 -translate-y-1/2",
                     dock === "bottom" && "bottom-4 left-1/2 -translate-x-1/2",
                 )}>
-                    {dock === "bottom" && (
-                        <div className="absolute top-1/2 right-full mr-2 -translate-y-1/2">
-                        <ColorDock
-                            side="top"
-                            showFill={showFill}
-                            showText={showText}
-                            strokeLabel={t("board.stroke")}
-                            fillLabel={t("board.fill")}
-                            textPlaceholder={t("board.text")}
-                            stroke={selected?.color || color}
-                            fill={selected?.fill || fill}
-                            textValue={selected?.type === "TEXT" ? selected.text || "" : text}
-                            onStroke={(next) => {
-                                setColor(next)
-                                paintSelected({ color: next })
-                            }}
-                            onFill={(next) => {
-                                setFill(next)
-                                paintSelected({ fill: next })
-                            }}
-                            onText={(next) => {
-                                if (selected?.type === "TEXT") paintSelected({ text: next })
-                                else setText(next)
-                            }}
-                        />
-                        </div>
-                    )}
                 <aside className={cn(
                     "flex gap-1 rounded-xl border border-border bg-background p-1.5 shadow-lg",
-                    dock === "bottom" ? "flex-row" : "flex-col",
+                    dock === "bottom"
+                        ? "w-max max-w-[calc(100dvw_-_0.5rem)] flex-row overflow-x-auto [&_button]:shrink-0 max-[520px]:gap-0 max-[520px]:[&_button]:size-8 max-[420px]:[&_button]:size-7 max-[360px]:p-1 max-[360px]:[&_button]:size-6"
+                        : "flex-col",
                 )}>
                     {tools.map((button) => {
                         if (!("icon" in button)) {
                             return <BoardShapePicker key={button.id} group={button.id} tool={tool} side={tooltipSide}
-                                onTool={(next) => {
-                                    setSelectedIds([])
-                                    setTool(next)
-                                }} />
+                                onTool={changeTool} />
                         }
                         const { id, icon: Icon, key } = button
                         const active = tool === id
@@ -575,7 +552,7 @@ function BoardSession({ boardId }: { boardId: number }) {
                                     aria-pressed={id === "image" ? undefined : active}
                                     onClick={() => {
                                         if (id === "image") imageInputRef.current?.click()
-                                        else setTool(id)
+                                        else changeTool(id)
                                     }}
                                     className={cn(
                                         "flex size-9 items-center justify-center rounded-xl transition-colors",
@@ -635,34 +612,36 @@ function BoardSession({ boardId }: { boardId: number }) {
                             {t(`board.background.${background}`)}
                         </TooltipContent>
                     </Tooltip>
+                    <BoardColorDock
+                        key={userId}
+                        userId={userId}
+                        side={tooltipSide}
+                        editingSelection={editingSelection}
+                        showStroke={showStroke}
+                        showFill={showFill}
+                        showTextColor={showTextColor}
+                        stroke={commonColor(strokeItems.map(item => item.color || "#111827"), color)}
+                        fill={commonColor(fillItems.map(item => item.fill || (item.type === "FRAME" ? "#ffffff" : "transparent")), fill)}
+                        textColor={commonColor(textItems.map(item => item.color || "#111827"), textColor)}
+                        textValue={textValue}
+                        onStroke={(next) => {
+                            if (editingSelection) paintSelected(strokeItems, "color", next)
+                            else setColor(next)
+                        }}
+                        onFill={(next) => {
+                            if (editingSelection) paintSelected(fillItems, "fill", next)
+                            else setFill(next)
+                        }}
+                        onTextColor={(next) => {
+                            if (editingSelection) paintSelected(textItems, "color", next)
+                            else setTextColor(next)
+                        }}
+                        onText={(next) => {
+                            if (selected?.type === "TEXT") paintSelected([selected], "text", next)
+                            else setText(next)
+                        }}
+                    />
                 </aside>
-                    {dock !== "bottom" && (
-                        <div className={cn("absolute top-full mt-2", dock === "left" ? "left-0" : "right-0")}>
-                        <ColorDock
-                            side={dock === "left" ? "right" : "left"}
-                            showFill={showFill}
-                            showText={showText}
-                            strokeLabel={t("board.stroke")}
-                            fillLabel={t("board.fill")}
-                            textPlaceholder={t("board.text")}
-                            stroke={selected?.color || color}
-                            fill={selected?.fill || fill}
-                            textValue={selected?.type === "TEXT" ? selected.text || "" : text}
-                            onStroke={(next) => {
-                                setColor(next)
-                                paintSelected({ color: next })
-                            }}
-                            onFill={(next) => {
-                                setFill(next)
-                                paintSelected({ fill: next })
-                            }}
-                            onText={(next) => {
-                                if (selected?.type === "TEXT") paintSelected({ text: next })
-                                else setText(next)
-                            }}
-                        />
-                        </div>
-                    )}
                 </div>
             </div>
     )
@@ -705,158 +684,10 @@ function BoardPeople({
     )
 }
 
-function ColorDock({
-    side,
-    showFill,
-    showText,
-    strokeLabel,
-    fillLabel,
-    textPlaceholder,
-    stroke,
-    fill,
-    textValue,
-    onStroke,
-    onFill,
-    onText,
-}: {
-    side: "top" | "right" | "left"
-    showFill: boolean
-    showText: boolean
-    strokeLabel: string
-    fillLabel: string
-    textPlaceholder: string
-    stroke: string
-    fill: string
-    textValue: string
-    onStroke: (value: string) => void
-    onFill: (value: string) => void
-    onText: (value: string) => void
-}) {
-    const vertical = side !== "top"
-
-    return (
-        <div className={cn(
-            "flex rounded-xl border border-border bg-background p-1.5 shadow-lg",
-            vertical ? "flex-col items-center gap-1" : "flex-row items-center gap-1",
-        )}>
-            <ColorPicker label={strokeLabel} value={stroke} colors={strokePalette} side={side} onChange={onStroke} />
-            {showFill && (
-                <ColorPicker label={fillLabel} value={fill} colors={fillPalette} side={side} onChange={onFill} />
-            )}
-            {showText && (
-                <Input
-                    value={textValue}
-                    onChange={(event) => onText(event.target.value)}
-                    placeholder={textPlaceholder}
-                    className="h-8 w-36"
-                />
-            )}
-        </div>
-    )
-}
-
-function ColorPicker({
-    label,
-    value,
-    colors,
-    side,
-    onChange,
-}: {
-    label: string
-    value: string
-    colors: string[]
-    side: "top" | "right" | "left"
-    onChange: (value: string) => void
-}) {
-    const { t } = useTranslation()
-    const [hex, setHex] = useState(value === "transparent" ? "" : value)
-
-    const applyHex = () => {
-        const next = parseHex(hex)
-        if (!next) {
-            setHex(value)
-            return
-        }
-        setHex(next)
-        onChange(next)
-    }
-
-    return (
-        <Popover onOpenChange={(open) => { if (open) setHex(value === "transparent" ? "" : value) }}>
-            <PopoverTrigger
-                type="button"
-                aria-label={label}
-                className="flex size-8 items-center justify-center rounded-full hover:bg-accent"
-            >
-                <ColorSwatch color={value} />
-            </PopoverTrigger>
-            <PopoverContent side={side} align="center" sideOffset={8} className="w-auto gap-2 p-2.5">
-                <div className="text-xs font-medium">{label}</div>
-                <div className="grid grid-cols-6 gap-1.5">
-                    {colors.map((color) => {
-                        const active = color.toLowerCase() === value.toLowerCase()
-                        return (
-                            <button
-                                key={color}
-                                type="button"
-                                aria-label={color}
-                                onClick={() => {
-                                    setHex(color === "transparent" ? "" : color)
-                                    onChange(color)
-                                }}
-                                className="flex size-6 items-center justify-center"
-                            >
-                                <ColorSwatch color={color} active={active} />
-                            </button>
-                        )
-                    })}
-                </div>
-                <div className="flex items-center gap-1.5">
-                    <label className="relative size-7 shrink-0 cursor-pointer overflow-hidden rounded-full border border-black/10">
-                        <span
-                            className="absolute inset-0"
-                            style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}
-                        />
-                        <input
-                            type="color"
-                            aria-label={t("board.customColor")}
-                            value={normalizeColor(value)}
-                            onChange={(event) => {
-                                setHex(event.target.value)
-                                onChange(event.target.value)
-                            }}
-                            className="absolute inset-0 cursor-pointer opacity-0"
-                        />
-                    </label>
-                    <Input
-                        value={hex}
-                        onChange={(event) => setHex(event.target.value)}
-                        onBlur={applyHex}
-                        onKeyDown={(event) => {
-                            if (event.key === "Enter") applyHex()
-                        }}
-                        className="h-8 w-28 font-mono text-xs uppercase"
-                    />
-                </div>
-            </PopoverContent>
-        </Popover>
-    )
-}
-
-function ColorSwatch({ color, active = false }: { color: string; active?: boolean }) {
-    const empty = !color || color === "transparent"
-    return (
-        <span
-            className="block size-6 shrink-0 rounded-full border border-black/15 bg-white"
-            style={{
-                backgroundColor: empty ? undefined : color,
-                backgroundImage: empty
-                    ? "linear-gradient(135deg, transparent 46%, #bdbdbd 46% 54%, transparent 54%)"
-                    : undefined,
-                boxShadow: active ? "inset 0 0 0 1.5px #fff, 0 0 0 1.5px #0d99ff" : undefined,
-            }}
-        />
-    )
+function commonColor(values: string[], fallback: string): string | null {
+    if (!values.length) return fallback
+    const first = values[0]
+    return values.every(value => value === first) ? first : null
 }
 
 function readBackground(): BoardBackground {
@@ -869,18 +700,4 @@ function readDock(): ToolDock {
     const saved = window.localStorage.getItem(DOCK_KEY)
     if (saved === "left" || saved === "right" || saved === "bottom") return saved
     return "left"
-}
-
-function parseHex(value: string) {
-    const raw = value.trim()
-    if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toLowerCase()
-    if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
-        const [hash, r, g, b] = raw
-        return `${hash}${r}${r}${g}${g}${b}${b}`.toLowerCase()
-    }
-    return null
-}
-
-function normalizeColor(value: string) {
-    return parseHex(value) ?? "#111827"
 }
