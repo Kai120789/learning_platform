@@ -53,6 +53,15 @@ GRANT ALL PRIVILEGES ON DATABASE board_db TO board_db_user;
 \c board_db
 GRANT ALL ON SCHEMA public TO board_db_user;
 
+
+CREATE DATABASE practice_db;
+CREATE USER practice_db_user WITH PASSWORD 'practice_db_password';
+GRANT ALL PRIVILEGES ON DATABASE practice_db TO practice_db_user;
+
+
+\c practice_db
+GRANT ALL ON SCHEMA public TO practice_db_user;
+
 -- service not used now
 -- CREATE DATABASE schedule_db;
 -- CREATE USER schedule_db_user WITH PASSWORD 'schedule_db_password';

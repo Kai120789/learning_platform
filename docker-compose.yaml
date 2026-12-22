@@ -19,3 +19,4 @@ include:
   - learning_platform_materials/deployment/docker-compose.yaml
   - learning_platform_tutors/deployment/docker-compose.yaml
   - learning_platform_board/deployment/docker-compose.yaml
+  - learning_platform_practice/deployment/docker-compose.yaml

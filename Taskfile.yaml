@@ -23,6 +23,8 @@ tasks:
       - task: migrate_down_tutor
       - task: migrate_up_board
       - task: migrate_down_board
+      - task: migrate_up_practice
+      - task: migrate_down_practice
   migrate_all:
     aliases:
       - gen
@@ -36,6 +38,7 @@ tasks:
       - migrate -path ./learning_platform_materials/migrations -database "${MATERIAL_DBDSN}?sslmode=disable" up
       - migrate -path ./learning_platform_tutors/migrations -database "${TUTOR_DBDSN}?sslmode=disable" up
       - migrate -path ./learning_platform_board/migrations -database "${BOARD_DBDSN}?sslmode=disable" up
+      - migrate -path ./learning_platform_practice/migrations -database "${PRACTICE_DBDSN}?sslmode=disable" up
   migrate_up_user:
     aliases:
       - gen
@@ -132,3 +135,15 @@ tasks:
     desc: "down migrations to board db"
     cmds:
       - migrate -path ./learning_platform_board/migrations -database "${BOARD_DBDSN}?sslmode=disable" down
+  migrate_up_practice:
+    aliases:
+      - gen
+    desc: "up migrations to practice db"
+    cmds:
+      - migrate -path ./learning_platform_practice/migrations -database "${PRACTICE_DBDSN}?sslmode=disable" up
+  migrate_down_practice:
+    aliases:
+      - gen
+    desc: "down migrations to practice db"
+    cmds:
+      - migrate -path ./learning_platform_practice/migrations -database "${PRACTICE_DBDSN}?sslmode=disable" down
