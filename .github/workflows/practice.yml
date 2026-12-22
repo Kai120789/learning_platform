@@ -1,0 +1,23 @@
+name: Practice CI
+
+on:
+  push:
+    paths:
+      - learning_platform_practice/**
+      - .github/workflows/practice.yml
+      - .github/workflows/go-service.yml
+      - deploy/charts/go-service/**
+      - deploy/values/practice.yaml
+      - deploy/jobs/practice-migrate.yaml
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: ./.github/workflows/go-service.yml
+    permissions:
+      contents: write
+      packages: write
+    with:
+      service: practice
+      module: learning_platform_practice
+      migrations: true
