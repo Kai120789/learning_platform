@@ -2,7 +2,7 @@
   "service": "practice",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-practice",
-    "tag": "ce54341a856fc514c25912a024bf3163fe02fdcc"
+    "tag": "e8bf53e0387ad93f183bb9fbaf5c5caba5a385a2"
   },
   "imagePullSecrets": []
 }
