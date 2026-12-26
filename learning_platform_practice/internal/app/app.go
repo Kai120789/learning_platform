@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go.uber.org/zap"
 	"learning-platform/practice/internal/config"
+	"learning-platform/practice/internal/service"
 	"learning-platform/practice/internal/storage"
 	"learning-platform/practice/internal/transport/grpc"
 	"learning-platform/practice/pkg/logger"
@@ -25,11 +26,26 @@ func StartApp() {
 	}
 	defer dbConn.Close()
 
-	// storageLayer := storage.New(dbConn)
+	storageLayer := storage.New(dbConn)
 
-	// serviceLayer := service.New(&service.Storage{})
+	serviceLayer := service.New(&service.Storage{
+		PracticeBaseStorage:              storageLayer.PracticeBaseStorage,
+		PracticeSettingsStorage:          storageLayer.PracticeSettingsStorage,
+		PracticeItemStorage:              storageLayer.PracticeItemStorage,
+		PracticeItemMediaStorage:         storageLayer.PracticeMediaStorage,
+		PracticeTemplateStorage:          storageLayer.PracticeTemplateStorage,
+		PracticeTemplateItemStorage:      storageLayer.PracticeTemplateItemStorage,
+		PracticeTemplateItemMediaStorage: storageLayer.PracticeTemplateItemMediaStorage,
+		TemplateToPracticeStorage:        storageLayer.TemplateToPracticeStorage,
+	})
 
-	grpcServer := grpc.New(log, cfg, &grpc.PracticeGRPCServer{})
+	grpcServer := grpc.New(log, cfg, &grpc.PracticeGRPCServer{
+		PracticeBaseService:         serviceLayer.PracticeBaseService,
+		PracticeItemService:         serviceLayer.PracticeItemService,
+		PracticeTemplateService:     serviceLayer.PracticeTemplateService,
+		PracticeTemplateItemService: serviceLayer.PracticeTemplateItemService,
+		TemplateToPracticeService:   serviceLayer.TemplateToPracticeService,
+	})
 
 	log.Info("grpc server started", zap.String("address", cfg.GRPCServerAddress))
 	if err := grpcServer.Run(); err != nil {

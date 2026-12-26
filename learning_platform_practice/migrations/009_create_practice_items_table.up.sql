@@ -1,6 +1,6 @@
-CREATE TABLE IF NOT EXISTS practice_template_items (
+CREATE TABLE IF NOT EXISTS practice_items (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    practice_template_id BIGINT NOT NULL REFERENCES practice_templates(id) ON DELETE CASCADE,
+    practice_id BIGINT NOT NULL REFERENCES practices(id) ON DELETE CASCADE,
     serial_number BIGINT NOT NULL,
     type practice_item_type_enum NOT NULL,
     grading_type grading_type_enum NOT NULL,
@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS practice_template_items (
     created_at TIMESTAMPTZ DEFAULT now() NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT now() NOT NULL,
 
-    UNIQUE (practice_template_id, serial_number),
+    UNIQUE (practice_id, serial_number) DEFERRABLE INITIALLY IMMEDIATE,
     CHECK (serial_number > 0),
     CHECK (jsonb_typeof(content) = 'object')
 );

@@ -12,19 +12,43 @@ type Service struct {
 }
 
 type Storage struct {
+	PracticeBaseStorage              PracticeBaseStorage
+	PracticeSettingsStorage          PracticeSettingsStorage
+	PracticeItemStorage              PracticeItemStorage
+	PracticeItemMediaStorage         PracticeItemMediaStorage
+	PracticeTemplateStorage          PracticeTemplateStorage
+	PracticeTemplateItemStorage      PracticeTemplateItemStorage
+	PracticeTemplateItemMediaStorage PracticeTemplateItemMediaStorage
+	TemplateToPracticeStorage        TemplateToPracticeStorage
 }
 
 func New(
 	storage *Storage,
 ) *Service {
+	items := NewPracticeItemService(storage.PracticeItemStorage, storage.PracticeItemMediaStorage)
+	base := NewPracticeBaseService(storage.PracticeBaseStorage, storage.PracticeSettingsStorage, items)
+	templateItems := NewPracticeTemplateItemService(
+		storage.PracticeTemplateItemStorage,
+		storage.PracticeTemplateItemMediaStorage,
+	)
+	templates := NewPracticeTemplateService(
+		storage.PracticeTemplateStorage,
+		templateItems,
+	)
+	templateToPractice := NewTemplateToPracticeService(
+		storage.TemplateToPracticeStorage,
+		base,
+		templates,
+	)
+
 	return &Service{
-		PracticeBaseService:         NewPracticeBaseService(),
-		PracticeItemService:         NewPracticeItemService(),
-		PracticeTemplateService:     NewPracticeTemplateService(),
-		PracticeTemplateItemService: NewPracticeTemplateItemService(),
+		PracticeBaseService:         base,
+		PracticeItemService:         items,
+		PracticeTemplateService:     templates,
+		PracticeTemplateItemService: templateItems,
 		PracticeAccessService:       NewPracticeAccessService(),
 		PracticeAttemptService:      NewPracticeAttemptService(),
 		PracticeReviewService:       NewPracticeReviewService(),
-		TemplateToPracticeService:   NewTemplateToPracticeService(),
+		TemplateToPracticeService:   templateToPractice,
 	}
 }

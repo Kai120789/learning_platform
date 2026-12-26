@@ -1,8 +1,99 @@
 package service
 
+import (
+	"learning-platform/practice/internal/dto"
+	"learning-platform/practice/internal/models"
+	"learning-platform/practice/internal/utils"
+)
+
 type PracticeTemplateService struct {
+	practiceTemplateItemService TemplatePracticeItemService
+	practiceTemplateStorage     PracticeTemplateStorage
 }
 
-func NewPracticeTemplateService() *PracticeTemplateService {
-	return &PracticeTemplateService{}
+type PracticeTemplateStorage interface {
+	CreatePracticeTemplate(newTemplate dto.CreatePracticeTemplate) (*models.PracticeTemplate, error)
+	GetPracticeTemplates(tutorID int64) ([]models.PracticeTemplate, error)
+	GetPracticeTemplateById(templateID, tutorID int64) (*models.PracticeTemplate, error)
+	UpdatePracticeTemplate(upd dto.UpdatePracticeTemplate) error
+	DeletePracticeTemplates(templateIDs []int64, tutorID int64) error
+	DuplicatePracticeTemplate(templateID, tutorID int64) (int64, error)
+}
+
+type TemplatePracticeItemService interface {
+	GetPracticeTemplateItems(templateID, tutorID int64) ([]dto.PracticeTemplateItem, error)
+}
+
+func NewPracticeTemplateService(
+	practiceTemplateStorage PracticeTemplateStorage,
+	practiceTemplateItemService TemplatePracticeItemService,
+) *PracticeTemplateService {
+	return &PracticeTemplateService{
+		practiceTemplateStorage:     practiceTemplateStorage,
+		practiceTemplateItemService: practiceTemplateItemService,
+	}
+}
+
+func (pt *PracticeTemplateService) CreatePracticeTemplate(newTemplate dto.CreatePracticeTemplate) (*dto.PracticeTemplate, error) {
+	template, err := pt.practiceTemplateStorage.CreatePracticeTemplate(newTemplate)
+	if err != nil {
+		return nil, err
+	}
+	return modelPracticeTemplateToDTO(*template), nil
+}
+
+func (pt *PracticeTemplateService) GetPracticeTemplates(tutorID int64) ([]dto.PracticeTemplate, error) {
+	templates, err := pt.practiceTemplateStorage.GetPracticeTemplates(tutorID)
+	if err != nil {
+		return nil, err
+	}
+	res := make([]dto.PracticeTemplate, 0, len(templates))
+	for _, template := range templates {
+		res = append(res, *modelPracticeTemplateToDTO(template))
+	}
+	return res, nil
+}
+
+func (pt *PracticeTemplateService) GetPracticeTemplateById(templateID, tutorID int64) (*dto.PracticeTemplate, error) {
+	template, err := pt.practiceTemplateStorage.GetPracticeTemplateById(templateID, tutorID)
+	if err != nil {
+		return nil, err
+	}
+	items, err := pt.practiceTemplateItemService.GetPracticeTemplateItems(templateID, tutorID)
+	if err != nil {
+		return nil, err
+	}
+
+	res := modelPracticeTemplateToDTO(*template)
+	res.PracticeTemplateItems = items
+	return res, nil
+}
+
+func (pt *PracticeTemplateService) UpdatePracticeTemplate(upd dto.UpdatePracticeTemplate) error {
+	return pt.practiceTemplateStorage.UpdatePracticeTemplate(upd)
+}
+
+func (pt *PracticeTemplateService) DeleteOnePracticeTemplate(templateID, tutorID int64) error {
+	return pt.DeletePracticeTemplates([]int64{templateID}, tutorID)
+}
+
+func (pt *PracticeTemplateService) DeletePracticeTemplates(templateIDs []int64, tutorID int64) error {
+	return pt.practiceTemplateStorage.DeletePracticeTemplates(templateIDs, tutorID)
+}
+
+func (pt *PracticeTemplateService) DuplicatePracticeTemplate(templateID, tutorID int64) (*dto.PracticeTemplate, error) {
+	newID, err := pt.practiceTemplateStorage.DuplicatePracticeTemplate(templateID, tutorID)
+	if err != nil {
+		return nil, err
+	}
+	return pt.GetPracticeTemplateById(newID, tutorID)
+}
+
+func modelPracticeTemplateToDTO(template models.PracticeTemplate) *dto.PracticeTemplate {
+	return &dto.PracticeTemplate{
+		ID:          template.ID,
+		TutorID:     template.TutorID,
+		Title:       template.Title,
+		Description: utils.DBStringToOptional(template.Description),
+	}
 }
