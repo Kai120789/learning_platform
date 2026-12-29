@@ -40,6 +40,7 @@ import { Section } from "@/shared/ui/ds"
 import { EmptyState, ErrorState, ListSkeleton } from "@/shared/ui/States"
 import { cn } from "@/shared/lib/utils"
 import { QuestionIcon } from "./QuestionType"
+import { QuestionNumber } from "./QuestionNumber"
 import { QuestionView } from "./QuestionView"
 import {
     DropdownMenu,
@@ -125,6 +126,21 @@ function Editor({ id, template }: { id: number; template: boolean }) {
     const [preview, setPreview] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState(false)
+    const movedId = useRef<number | null>(null)
+    const jump = useRef<number | null>(null)
+    useEffect(() => {
+        if (movedId.current === null) return
+        const id = movedId.current
+        const card = document.getElementById("question-" + id)
+        movedId.current = null
+        if (!card) return
+        jump.current = null
+        const top = card.getBoundingClientRect().top
+        if (top < parseFloat(getComputedStyle(card).scrollMarginTop) || top + 80 > window.innerHeight) {
+            jump.current = id
+            card.scrollIntoView({ block: "start" })
+        }
+    }, [row])
     const back = (
         <Link className="text-sm text-accent-foreground" to={listLink(template)}>
             {t("practice.back")}
@@ -180,11 +196,15 @@ function Editor({ id, template }: { id: number; template: boolean }) {
             navigate(detailLink(convert ? !template : template, copy.id))
         }, false)
     }
-    function move(i: number, offset: number) {
+    function move(i: number, to: number) {
+        if (locked || i === to || to < 0 || to >= items.length) return
         const ids = items.map((x) => x.id)
         const [moved] = ids.splice(i, 1)
-        ids.splice(i + offset, 0, moved)
-        return run(() => practiceApi.reorder(path, template, ids))
+        ids.splice(to, 0, moved)
+        return run(async () => {
+            await practiceApi.reorder(path, template, ids)
+            movedId.current = moved
+        })
     }
     return (
         <>
@@ -355,22 +375,26 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                 "grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_266px] xl:gap-6",
                         )}
                     >
-                        {outline && <Outline items={items} key={String(preview) + reset} />}
+                        {outline && <Outline items={items} jump={jump} key={"outline-" + preview + reset} />}
                         <ol className="min-w-0 space-y-4" key={String(preview) + reset}>
                             {items.map((item, i) => (
                                 <li
                                     id={"question-" + item.id}
                                     tabIndex={-1}
                                     aria-label={i + 1 + ". " + t("practice." + item.type)}
-                                    className="min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+                                    className="min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
                                     key={item.id}
                                 >
-                                    <div className="mb-4 flex min-h-8 items-center gap-3">
-                                        <span className="num grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-sm font-semibold text-accent-foreground">
-                                            {i + 1}
-                                        </span>
+                                    <div className="mb-4 flex min-h-8 items-center gap-2 sm:gap-3">
+                                        <QuestionNumber
+                                            index={i}
+                                            total={items.length}
+                                            preview={preview}
+                                            disabled={locked}
+                                            onMove={(to) => move(i, to)}
+                                        />
                                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-                                            <h3 className="text-sm font-semibold">{t("practice." + item.type)}</h3>
+                                            <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{t("practice." + item.type)}</h3>
                                             {item.max_score != null && (
                                                 <span className="num text-[13px] text-muted-foreground">
                                                     {t("practice.points", { count: item.max_score })}
@@ -378,31 +402,33 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                             )}
                                         </div>
                                         {!preview && (
-                                            <div className="flex items-center gap-1">
+                                            <div className="flex shrink-0 items-center">
                                                 <Button
                                                     size="icon-sm"
                                                     variant="ghost"
-                                                    disabled={locked}
-                                                    aria-label={t("practice.edit")}
-                                                    title={t("practice.edit")}
-                                                    onClick={() => setDialog(item)}
+                                                    disabled={locked || i === 0}
+                                                    aria-label={t("practice.up")}
+                                                    title={t("practice.up")}
+                                                    className="w-7 [@media(pointer:coarse)]:w-8"
+                                                    onClick={() => move(i, i - 1)}
                                                 >
-                                                    <Pencil />
+                                                    <ArrowUp className="translate-x-px" />
+                                                </Button>
+                                                <Button
+                                                    size="icon-sm"
+                                                    variant="ghost"
+                                                    disabled={locked || i === items.length - 1}
+                                                    aria-label={t("practice.down")}
+                                                    title={t("practice.down")}
+                                                    className="mr-1 w-7 [@media(pointer:coarse)]:w-8"
+                                                    onClick={() => move(i, i + 1)}
+                                                >
+                                                    <ArrowDown className="-translate-x-px" />
                                                 </Button>
                                                 <More disabled={locked} compact>
-                                                    <DropdownMenuItem
-                                                        disabled={i === 0}
-                                                        onClick={() => move(i, -1)}
-                                                    >
-                                                        <ArrowUp />
-                                                        {t("practice.up")}
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem
-                                                        disabled={i === items.length - 1}
-                                                        onClick={() => move(i, 1)}
-                                                    >
-                                                        <ArrowDown />
-                                                        {t("practice.down")}
+                                                    <DropdownMenuItem onClick={() => setDialog(item)}>
+                                                        <Pencil />
+                                                        {t("practice.edit")}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem
                                                         onClick={() =>
@@ -498,11 +524,12 @@ function More({
     )
 }
 
-function Outline({ items }: { items: Item[] }) {
+function Outline({ items, jump }: { items: Item[]; jump: React.RefObject<number | null> }) {
     const { t } = useTranslation()
 
     const [active, setActive] = useState(items[0]?.id)
     const links = useRef<HTMLOListElement>(null)
+
     useEffect(() => {
         const list = links.current
         const current = list?.querySelector<HTMLElement>('[aria-current="location"]')
@@ -513,39 +540,74 @@ function Outline({ items }: { items: Item[] }) {
             list.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2
         if (item.top < bounds.top || item.bottom > bounds.bottom)
             list.scrollTop += item.top - bounds.top - (bounds.height - item.height) / 2
-    }, [active])
+    }, [active, items])
     useEffect(() => {
-        let observer: IntersectionObserver
-        function observe() {
-            observer?.disconnect()
-            const top = window.innerWidth < 1024 ? 128 : window.innerWidth < 1280 ? 64 : 24
-            observer = new IntersectionObserver(
-                (entries) => {
-                    const current = entries.find((entry) => entry.isIntersecting)
-                    if (!current) return
-                    const focused = document.activeElement
-                    if (
-                        focused?.id.startsWith("question-") &&
-                        focused.getBoundingClientRect().top >= top &&
-                        focused.getBoundingClientRect().top < window.innerHeight
-                    )
-                        return
-                    setActive(Number(current.target.id.slice("question-".length)))
-                },
-                { rootMargin: "-" + top + "px 0px -" + Math.max(0, window.innerHeight - top - 56) + "px 0px" },
-            )
-            for (const item of items) {
-                const el = document.getElementById("question-" + item.id)
-                if (el) observer.observe(el)
+        const cards = items.map((item) => document.getElementById("question-" + item.id)!)
+        let frame = 0
+
+        function update() {
+            frame = 0
+            const top = parseFloat(getComputedStyle(cards[0]).scrollMarginTop)
+            const height = window.innerHeight
+            const available = Math.max(1, height - top)
+            const maxScroll = document.documentElement.scrollHeight - height
+            const scroll = Math.max(0, Math.min(window.scrollY, maxScroll))
+            const remaining = maxScroll - scroll
+
+            // Follow the upper third, reaching the first and last cards at the page edges.
+            const range = Math.min(available, maxScroll / 2)
+            const progress = range > 0 ? Math.min(scroll / range, Math.max(1 / 3, 1 - remaining / range)) : 0
+            let line = top + available * progress
+
+            // After a jump, start inside the chosen card and ease back to the normal
+            // reading line as the user scrolls. Short cards can share the same end position.
+            const targetId = jump.current
+            const target = targetId === null ? null : document.getElementById("question-" + targetId)
+            if (target && targetId !== null) {
+                const rect = target.getBoundingClientRect()
+                const destination = Math.min(scroll + rect.top - top, maxScroll)
+                const distance = scroll - destination
+                if (Math.abs(distance) <= 1) {
+                    setActive(targetId)
+                    return
+                }
+                const start = rect.top + distance + Math.min(rect.height / 2, available / 3)
+                const shift =
+                    distance < 0
+                        ? -distance / 2
+                        : ((height - start) * distance) / Math.min(available, maxScroll - destination)
+                if (start + shift < line) line = start + shift
+                else jump.current = null
             }
+
+            // Card tops are ordered, so only a few bounds need measuring per frame.
+            let low = 0
+            let high = cards.length
+            while (low + 1 < high) {
+                const mid = Math.floor((low + high) / 2)
+                if (cards[mid].getBoundingClientRect().top <= line) low = mid
+                else high = mid
+            }
+            setActive(items[low].id)
         }
-        observe()
-        window.addEventListener("resize", observe)
+
+        function scheduleUpdate() {
+            if (!frame) frame = requestAnimationFrame(update)
+        }
+
+        const observer = new ResizeObserver(scheduleUpdate)
+        cards.forEach((card) => observer.observe(card))
+        observer.observe(document.body)
+        window.addEventListener("scroll", scheduleUpdate, { passive: true })
+        window.addEventListener("resize", scheduleUpdate)
+        scheduleUpdate()
         return () => {
             observer.disconnect()
-            window.removeEventListener("resize", observe)
+            window.removeEventListener("scroll", scheduleUpdate)
+            window.removeEventListener("resize", scheduleUpdate)
+            cancelAnimationFrame(frame)
         }
-    }, [items])
+    }, [items, jump])
     return (
         <nav
             aria-label={t("practice.outline")}
@@ -566,7 +628,11 @@ function Outline({ items }: { items: Item[] }) {
                             title={String(item.content.text ?? "")}
                             aria-current={active === item.id ? "location" : undefined}
                             aria-label={index + 1 + ". " + t("practice." + item.type)}
-                            onClick={() => setActive(item.id)}
+                            onClick={(event) => {
+                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                                jump.current = item.id
+                                setActive(item.id)
+                            }}
                             className={cn(
                                 "flex min-h-9 w-9 items-center justify-center gap-2 rounded-lg border px-2 py-2 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring xl:w-full xl:justify-start xl:border-0",
                                 active === item.id
