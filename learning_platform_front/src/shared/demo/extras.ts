@@ -8,36 +8,6 @@ const iso = (offsetDays: number, hour = 18) => {
     return d.toISOString()
 }
 
-export type HomeworkStatus = "assigned" | "submitted" | "review" | "returned" | "accepted"
-
-export type Homework = {
-    id: number
-    title: string
-    subjectId: number
-    subject: string
-    group: string
-    dueAt: string
-    status: HomeworkStatus
-    tasks: number
-    done: number
-    submitted: number
-    total: number
-    score?: number
-    description: string
-    attachments: { name: string; size: string }[]
-}
-
-export function getSampleHomework(t: TFunction): Homework[] {
-    return [
-        { id: 1, title: t("interface.preview.no13TrigonometricEquations10Problems"), subjectId: 1, subject: t("interface.preview.advancedMathematics"), group: t("interface.preview.smallGroup80"), dueAt: iso(1), status: "assigned", tasks: 10, done: 6, submitted: 2, total: 4, description: t("interface.preview.solveTheEquationsAndSelectThe"), attachments: [{ name: t("interface.preview.problem13PracticeSetPdf"), size: t("interface.preview.12Mb") }] },
-        { id: 2, title: t("interface.preview.unifiedStateExamPracticeTestVersion"), subjectId: 1, subject: t("interface.preview.advancedMathematics"), group: t("interface.preview.smallGroup80"), dueAt: iso(4), status: "assigned", tasks: 19, done: 0, submitted: 0, total: 4, description: t("interface.preview.completeTheFullTestIn3"), attachments: [{ name: t("interface.preview.version7Pdf"), size: t("interface.preview.640Kb") }] },
-        { id: 3, title: t("interface.preview.no16LoanAndFinanceProblem"), subjectId: 1, subject: t("interface.preview.advancedMathematics"), group: t("interface.preview.mariaKozlova"), dueAt: iso(-1), status: "review", tasks: 6, done: 6, submitted: 1, total: 1, description: t("interface.preview.differentiatedAndAnnuityPayments"), attachments: [] },
-        { id: 4, title: t("interface.preview.basicStateExamProblems2021"), subjectId: 2, subject: t("interface.preview.mathematics"), group: t("interface.preview.basicStateExamEveningGroup"), dueAt: iso(-1), status: "review", tasks: 8, done: 8, submitted: 3, total: 4, description: t("interface.preview.equationsInequalitiesAndWordProblems"), attachments: [] },
-        { id: 5, title: t("interface.preview.nos68DerivativesAndAntiderivatives"), subjectId: 1, subject: t("interface.preview.advancedMathematics"), group: t("interface.preview.smallGroup80"), dueAt: iso(-3), status: "accepted", tasks: 12, done: 12, submitted: 4, total: 4, score: 11, description: t("interface.preview.part1DerivativeProblems"), attachments: [] },
-        { id: 6, title: t("interface.preview.no15LogarithmicInequalities"), subjectId: 1, subject: t("interface.preview.advancedMathematics"), group: t("interface.preview.smallGroup80"), dueAt: iso(-6), status: "returned", tasks: 8, done: 8, submitted: 4, total: 4, score: 5, description: t("interface.preview.redoProblems3And6Check"), attachments: [] },
-    ]
-}
-
 export function getSampleAnalytics(t: TFunction) {
     return {
         weeks: [t("interface.preview.6WksAgo"), t("interface.preview.5WksAgo"), t("interface.preview.4WksAgo"), t("interface.preview.3WksAgo"), t("interface.preview.2WksAgo"), t("interface.preview.1WkAgo"), t("interface.preview.lastWeek"), t("interface.preview.thisWeek")],

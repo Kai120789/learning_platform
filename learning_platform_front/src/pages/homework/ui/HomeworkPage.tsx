@@ -1,116 +1,357 @@
 import { useTranslation } from "react-i18next"
-import { useMemo, useState } from "react"
-import { Link } from "react-router-dom"
-import { ClipboardCheck, Plus, Search } from "lucide-react"
+import { useState } from "react"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import {
+    ClipboardCheck,
+    Files,
+    Plus,
+    Search,
+    Trash2,
+    ArrowUpRight,
+    CalendarClock,
+    List as Rows,
+    LayoutGrid,
+    ChevronRight,
+} from "lucide-react"
 import { useCanEdit } from "@/entities/user"
-import { getSampleHomework, type Homework } from "@/shared/demo/extras"
+import { detailLink, listLink, listPath, practiceApi, type Practice, type Preview } from "@/entities/practice/api"
+import { usePractice } from "@/entities/practice/usePractice"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
-import { PreviewNote, ProgressBar, SubjectTag, Tabs } from "@/shared/ui/ds"
-import { EmptyState } from "@/shared/ui/States"
-import { StatusBadge } from "@/shared/ui/StatusBadge"
-import { dueLabel, statusLabel } from "@/shared/demo/homeworkMeta"
+import { SegmentedControl } from "@/shared/ui/SegmentedControl"
+import { cn } from "@/shared/lib/utils"
+import { ListSkeleton } from "@/shared/ui/States"
+import { Checkbox } from "@/shared/ui/Checkbox"
+import { CardGridSkeleton, EmptyState, ErrorState } from "@/shared/ui/States"
+import { useConfirm } from "@/shared/ui/confirmContext"
 import { CreateHomeworkDialog } from "./CreateHomeworkDialog"
 
-type Tab = "active" | "review" | "done"
-
 export default function HomeworkPage() {
-    const { t } = useTranslation()
     const canEdit = useCanEdit()
-    const [created, setCreated] = useState<Homework[]>([])
-    const items = useMemo(() => [...created, ...getSampleHomework(t)], [created, t])
-    const [tab, setTab] = useState<Tab>("active")
-    const [query, setQuery] = useState("")
-    const [createOpen, setCreateOpen] = useState(false)
-
-    const groups = useMemo(() => ({
-        active: items.filter((item) => item.status === "assigned" || item.status === "returned"),
-        review: items.filter((item) => item.status === "review" || item.status === "submitted"),
-        done: items.filter((item) => item.status === "accepted"),
-    }), [items])
-    const list = groups[tab].filter((item) => item.title.toLowerCase().includes(query.toLowerCase()))
-
+    const [params] = useSearchParams()
+    const template = canEdit && params.has("template")
+    return <List key={canEdit ? "tutor" + template : "student"} canEdit={canEdit} template={template} />
+}
+function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
+    const { t, i18n } = useTranslation()
+    const navigate = useNavigate()
+    const confirm = useConfirm()
+    const [params, setParams] = useSearchParams()
+    const query = params.get("q") ?? ""
+    const grid = params.get("view") === "grid"
+    function filter(key: string, value: string) {
+        const next = new URLSearchParams(params)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        setParams(next, { replace: true })
+        if (key === "q") setSelected([])
+    }
+    const [selected, setSelected] = useState<number[]>([])
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState(false)
+    const [creating, setCreating] = useState(false)
+    const { data, loading, failed, reload } = usePractice<(Practice | Preview)[]>(
+        canEdit ? listPath(template) : "/student",
+    )
+    const list = (data ?? []).filter((row) =>
+        (row.title + " " + (row.description ?? "")).toLowerCase().includes(query.toLowerCase().trim()),
+    )
+    const heading = t(template ? "practice.newTemplate" : "practice.new")
+    const Icon = template ? Files : ClipboardCheck
+    async function remove() {
+        if (
+            !(await confirm({
+                title: t("practice.removeMany", { n: selected.length }),
+                description: t("practice.removeNote"),
+                confirmText: t("practice.delete"),
+                tone: "danger",
+            }))
+        )
+            return
+        setBusy(true)
+        setError(false)
+        try {
+            await practiceApi.removeMany(template, selected)
+            setSelected([])
+            reload()
+        } catch {
+            setError(true)
+        } finally {
+            setBusy(false)
+        }
+    }
     return (
         <PageContainer>
             <PageHeader
-                title={t("interface.homework.assignments")}
-                description={canEdit ? t("interface.homework.groupAssignmentsSubmissionsToReviewAnd") : t("interface.homework.workToSubmitWorkUnderReview")}
+                title={t("interface.navigation.assignments")}
+                description={t(
+                    template
+                        ? "practice.templateIntro"
+                        : canEdit
+                          ? "practice.tutorIntro"
+                          : "practice.studentIntro",
+                )}
                 actions={
-                    <>
-                        <PreviewNote />
-                        {canEdit && <Button onClick={() => setCreateOpen(true)}><Plus className="size-4" />{t("interface.homework.newAssignment")}</Button>}
-                    </>
+                    canEdit && (
+                        <Button onClick={() => setCreating(true)}>
+                            <Plus />
+                            {heading}
+                        </Button>
+                    )
                 }
             />
-
-            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                <Tabs<Tab>
-                    label={t("interface.homework.assignmentStatus")}
-                    value={tab}
-                    onChange={setTab}
-                    items={[
-                        { id: "active", label: canEdit ? t("interface.homework.assigned") : t("interface.homework.toDo"), count: groups.active.length },
-                        { id: "review", label: t("interface.homework.forReview"), count: groups.review.length },
-                        { id: "done", label: t("interface.homework.accepted2"), count: groups.done.length },
-                    ]}
-                    className="flex-1"
-                />
-                <div className="relative md:w-72">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("interface.homework.searchByName")} aria-label={t("interface.homework.searchAssignments")} className="pl-9" />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                {canEdit && (
+                    <SegmentedControl
+                        ariaLabel={t("practice.library")}
+                        value={template ? "templates" : "practices"}
+                        options={[
+                            { value: "practices", label: t("practice.practices") },
+                            { value: "templates", label: t("practice.templates") },
+                        ]}
+                        onChange={(v) => {
+                            if ((v === "templates") === template) return
+                            const next = new URLSearchParams()
+                            if (v === "templates") next.set("template", "1")
+                            if (grid) next.set("view", "grid")
+                            setParams(next)
+                        }}
+                        className="self-start md:self-auto"
+                    />
+                )}
+                <div className="flex items-center gap-3">
+                    {selected.length > 0 ? (
+                        <div className="flex h-9 items-center gap-2" aria-live="polite">
+                            <Button size="sm" variant="destructive" disabled={busy} onClick={remove}>
+                                <Trash2 />
+                                {t("practice.delete")} ({selected.length})
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
+                                {t("practice.cancel")}
+                            </Button>
+                        </div>
+                    ) : (
+                        <div className="relative min-w-0 flex-1 sm:w-56 md:w-64">
+                            <Search
+                                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
+                                aria-hidden
+                            />
+                            <Input
+                                type="search"
+                                autoComplete="off"
+                                name="q"
+                                className="h-9 pl-9 text-sm"
+                                placeholder={t(template ? "practice.templateSearch" : "practice.search")}
+                                aria-label={t(template ? "practice.templateSearch" : "practice.search")}
+                                value={query}
+                                onChange={(e) => filter("q", e.target.value)}
+                            />
+                        </div>
+                    )}
+                    <div
+                        className="ml-auto flex shrink-0 rounded-lg bg-muted p-0.5"
+                        role="group"
+                        aria-label={t("practice.view")}
+                    >
+                        {(
+                            [
+                                ["list", Rows],
+                                ["grid", LayoutGrid],
+                            ] as const
+                        ).map(([view, ViewIcon]) => {
+                            const active = (view === "grid") === grid
+                            const label = t("practice." + view)
+                            return (
+                                <Button
+                                    key={view}
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className={cn(
+                                        "rounded-md text-muted-foreground",
+                                        active && "bg-card text-foreground shadow-sm hover:bg-card",
+                                    )}
+                                    aria-label={label}
+                                    title={label}
+                                    aria-pressed={active}
+                                    onClick={() => filter("view", view === "grid" ? view : "")}
+                                >
+                                    <ViewIcon />
+                                </Button>
+                            )
+                        })}
+                    </div>
                 </div>
             </div>
-
-            {list.length === 0 ? (
-                <EmptyState icon={<ClipboardCheck />} title={query ? t("interface.homework.noMatchesFound") : t("interface.homework.nothingHereYet")} description={tab === "review" ? t("interface.homework.submissionsWillAppearWhenStudentsTurn") : undefined} />
+            {error && (
+                <p role="alert" className="text-destructive">
+                    {t("practice.failure")}
+                </p>
+            )}
+            {loading ? (
+                grid ? (
+                    <CardGridSkeleton count={4} />
+                ) : (
+                    <ListSkeleton />
+                )
+            ) : failed ? (
+                <ErrorState onRetry={reload} />
+            ) : !list.length ? (
+                <EmptyState
+                    icon={<Icon />}
+                    title={t(
+                        query ? "practice.noResults" : template ? "practice.emptyTemplates" : "practice.empty",
+                    )}
+                    action={
+                        query ? (
+                            <Button variant="outline" onClick={() => filter("q", "")}>
+                                {t("practice.clearSearch")}
+                            </Button>
+                        ) : canEdit && !template ? (
+                            <Link
+                                className="text-sm font-medium text-accent-foreground hover:underline"
+                                to={listLink(true)}
+                            >
+                                {t("practice.browseTemplates")}
+                            </Link>
+                        ) : undefined
+                    }
+                    description={
+                        !query && canEdit
+                            ? t(template ? "practice.templateHint" : "practice.emptyHint")
+                            : undefined
+                    }
+                />
             ) : (
-                <ul className="grid gap-3 md:grid-cols-2">
-                    {list.map((item) => {
-                        const due = dueLabel(item.dueAt)
-                        const status = statusLabel[item.status]
+                <ul
+                    className={cn(
+                        grid ? "grid gap-4 md:grid-cols-2 xl:grid-cols-3" : "divide-y rounded-xl border",
+                    )}
+                >
+                    {list.map((row) => {
+                        const student = "practice_id" in row
+                        const id = student ? row.practice_id : row.id
+                        const end = student ? row.access_end_time : row.end_time
+                        const selectedRow = selected.includes(id)
+                        const LinkIcon = grid ? ArrowUpRight : ChevronRight
                         return (
-                            <li key={item.id}>
-                                <Link to={`/homework/${item.id}`} className="group flex h-full flex-col gap-4 rounded-xl border border-border bg-card p-5 transition-[border-color,box-shadow] hover:border-input hover:shadow-soft">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <SubjectTag id={item.subjectId} title={item.subject} size="sm" />
-                                        <StatusBadge tone={status.tone}>{status.text}</StatusBadge>
-                                    </div>
-                                    <div>
-                                        <h2 className="font-display text-xl leading-snug font-semibold">{item.title}</h2>
-                                        <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{item.description}</p>
-                                    </div>
-                                    <div className="mt-auto space-y-3">
-                                        {canEdit ? (
-                                            <div className="flex items-center gap-3">
-                                                <ProgressBar value={item.submitted / item.total} label={t("interface.homework.submitted")} />
-                                                <span className="num shrink-0 text-xs text-muted-foreground">{item.submitted}/{item.total}{t("interface.homework.submitted2")}</span>
-                                            </div>
-                                        ) : item.status === "assigned" ? (
-                                            <div className="flex items-center gap-3">
-                                                <ProgressBar value={item.done / item.tasks} label={t("interface.homework.completed")} />
-                                                <span className="num shrink-0 text-xs text-muted-foreground">{item.done}/{item.tasks}{t("interface.homework.problems2")}</span>
-                                            </div>
-                                        ) : null}
-                                        <div className="flex items-center justify-between border-t border-border pt-3 text-[13px]">
-                                            <span className="text-muted-foreground">{item.group}</span>
-                                            <span className={due.tone === "danger" ? "font-medium text-destructive" : due.tone === "warn" ? "font-medium text-[var(--status-warn-fg)]" : "text-muted-foreground"}>
-                                                {item.score ? t("interface.homework.grade10", { v1: item.score }) : due.text}
+                            <li
+                                key={id}
+                                className={cn(
+                                    "group relative min-w-0 bg-card transition-colors focus-within:z-10",
+                                    grid
+                                        ? "rounded-xl border hover:border-input hover:shadow-soft"
+                                        : "first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2",
+                                    selectedRow && "bg-accent hover:bg-accent",
+                                    grid && selectedRow && "border-primary",
+                                )}
+                            >
+                                {canEdit && (
+                                    <Checkbox
+                                        aria-label={t("practice.select", { title: row.title })}
+                                        className={cn(
+                                            "absolute z-10 size-4 cursor-pointer",
+                                            grid ? "right-5 top-7" : "left-4 top-1/2 -translate-y-1/2 sm:left-5",
+                                        )}
+                                        checked={selectedRow}
+                                        onCheckedChange={() =>
+                                            setSelected((prev) =>
+                                                prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                                            )
+                                        }
+                                    />
+                                )}
+                                <Link
+                                    to={detailLink(template, id)}
+                                    className={cn(
+                                        "grid h-full min-w-0 items-center rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                        grid
+                                            ? "grid-cols-[auto_1fr] grid-rows-[auto_1fr_auto] gap-3 p-5"
+                                            : "grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 px-4 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:px-5",
+                                        canEdit && !grid && "pl-11 sm:pl-14",
+                                    )}
+                                >
+                                    <span
+                                        className={cn(
+                                            "size-10 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-foreground",
+                                            grid ? "grid" : "hidden sm:row-span-2 sm:grid",
+                                            selectedRow && "bg-card",
+                                        )}
+                                    >
+                                        <Icon className="size-[19px]" />
+                                    </span>
+                                    <h2
+                                        className={cn(
+                                            "min-w-0 font-display font-semibold leading-tight [overflow-wrap:anywhere] group-hover:text-accent-foreground",
+                                            grid ? "line-clamp-2 text-[17px]" : "text-[16px] sm:col-start-2",
+                                            grid && canEdit && "pr-6",
+                                            !grid && !row.description && "sm:row-span-2",
+                                        )}
+                                    >
+                                        {row.title}
+                                    </h2>
+                                    {row.description && (
+                                        <p
+                                            className={cn(
+                                                "text-sm text-muted-foreground [overflow-wrap:anywhere]",
+                                                grid
+                                                    ? "col-span-2 line-clamp-2 self-start"
+                                                    : "row-start-2 line-clamp-2 sm:col-start-2 sm:line-clamp-1",
+                                            )}
+                                        >
+                                            {row.description}
+                                        </p>
+                                    )}
+                                    <div
+                                        className={cn(
+                                            "flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-muted-foreground",
+                                            grid
+                                                ? "col-span-2 row-start-3 mt-1 border-t pt-3"
+                                                : "col-start-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:max-w-52 sm:justify-end",
+                                        )}
+                                    >
+                                        {student && (
+                                            <span className="font-medium text-accent-foreground">
+                                                {t("practice." + (row.last_attempt_status ?? "assigned"))}
                                             </span>
-                                        </div>
+                                        )}
+                                        {template ? (
+                                            <span className="text-accent-foreground">{t("practice.open")}</span>
+                                        ) : (
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <CalendarClock className="size-4 shrink-0" />
+                                                {end
+                                                    ? t("practice.until") +
+                                                      " " +
+                                                      new Date(end).toLocaleString(i18n.language, {
+                                                          day: "numeric",
+                                                          month: "short",
+                                                          year: "numeric",
+                                                          hour: "2-digit",
+                                                          minute: "2-digit",
+                                                      })
+                                                    : t("practice.noDeadline")}
+                                            </span>
+                                        )}
+                                        {grid && <LinkIcon className="ml-auto size-4" />}
                                     </div>
+                                    {!grid && (
+                                        <LinkIcon className="col-start-2 row-start-1 row-span-3 size-4 text-muted-foreground group-hover:text-accent-foreground sm:col-start-4 sm:row-span-2" />
+                                    )}
                                 </Link>
                             </li>
                         )
                     })}
                 </ul>
             )}
-
-            {canEdit && (
+            {creating && (
                 <CreateHomeworkDialog
-                    open={createOpen}
-                    onOpenChange={setCreateOpen}
-                    onCreate={(item) => { setCreated((prev) => [item, ...prev]); setTab("active") }}
+                    heading={heading}
+                    close={() => setCreating(false)}
+                    save={async (data) => {
+                        const row = await practiceApi.create(template, data)
+                        navigate(detailLink(template, row.id))
+                    }}
                 />
             )}
         </PageContainer>

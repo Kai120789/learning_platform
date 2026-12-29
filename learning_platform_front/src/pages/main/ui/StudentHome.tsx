@@ -1,3 +1,4 @@
+import { HomeworkList } from "./HomeworkList"
 import { getDateLocale } from "@/shared/lib/dateLocale"
 import { useTranslation } from "react-i18next"
 import { fetchTutorProfile } from "@/entities/tutor/api/getOneTutor"
@@ -9,12 +10,10 @@ import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { getLessonEnd, getLessonPhase, getLessonStart } from "@/entities/lesson"
 import { getUserFullData, formatPersonName, type Person } from "@/entities/user"
 import { LessonJoinActions, useLessons, useLessonTitles } from "@/features/lessonKit"
-import { getSampleHomework } from "@/shared/demo/extras"
-import { dueLabel } from "@/shared/demo/homeworkMeta"
 import { cn } from "@/shared/lib/utils"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
 import { PageContainer } from "@/shared/ui/PageHeader"
-import { PersonAvatar, PreviewNote, subjectColor } from "@/shared/ui/ds"
+import { PersonAvatar, subjectColor } from "@/shared/ui/ds"
 import { ErrorState, Skeleton } from "@/shared/ui/States"
 import { greeting } from "./greeting"
 import { lessonFormat, studentLessonTitle } from "./lessonLabel"
@@ -53,7 +52,6 @@ export function StudentHome() {
     const weekStart = addDays(startOfWeek(now, { weekStartsOn: 1 }), weekOffset * 7)
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     const dayLessons = sorted.filter((lesson) => isSameDay(getLessonStart(lesson), selected))
-    const todo = getSampleHomework(t).filter((item) => item.status === "assigned" || item.status === "returned").slice(0, 3)
     const tiles = [
         { icon: CalendarCheck2, value: sorted.filter((lesson) => lesson.status === "COMPLETED").length, label: t("interface.home.student.completedLessons"), tone: "bg-accent text-primary" },
         { icon: Clock3, value: sorted.filter((lesson) => getLessonStart(lesson) > now).length, label: t("interface.home.student.upcomingLessons"), tone: "bg-secondary text-foreground" },
@@ -174,22 +172,7 @@ export function StudentHome() {
                             <h2 className="text-[15px] font-semibold">{t("interface.home.student.homework")}</h2>
                             <Link to="/homework" className="text-sm font-medium text-primary hover:underline">{t("interface.home.student.seeAll")}</Link>
                         </header>
-                        <PreviewNote className="mt-2" />
-                        <ul className="mt-3 divide-y divide-border">
-                            {todo.map((item) => (
-                                <li key={item.id}>
-                                    <Link to={`/homework/${item.id}`} className="flex items-start justify-between gap-3 py-3 hover:text-primary">
-                                        <span className="min-w-0">
-                                            <span className="block truncate text-sm font-medium">{item.title}</span>
-                                            <span className="text-xs text-muted-foreground">{item.done}{t("interface.home.student.of")}{item.tasks}{t("interface.home.student.problems")}</span>
-                                        </span>
-                                        <span className={cn("shrink-0 text-xs font-medium", item.status === "returned" ? "text-[var(--status-danger-fg)]" : "text-muted-foreground")}>
-                                            {item.status === "returned" ? t("interface.home.student.needsRevision") : dueLabel(item.dueAt).text}
-                                        </span>
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
+                        <HomeworkList mode="student" />
                     </section>
 
                     <section className="rounded-xl border border-border bg-card p-5">

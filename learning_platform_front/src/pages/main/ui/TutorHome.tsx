@@ -1,20 +1,21 @@
+import { HomeworkList } from "./HomeworkList"
 import { subjectLabel } from "@/entities/subject/lib/subjectLabel"
 import { getDateLocale } from "@/shared/lib/dateLocale"
 import { useTranslation } from "react-i18next"
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { addDays, format, formatDistanceToNowStrict, isSameDay, isToday, startOfDay, startOfWeek } from "date-fns"
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3, ClipboardCheck, Plus } from "lucide-react"
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { getLessonEnd, getLessonPhase, getLessonStart, LessonStatusBadge, type LessonData } from "@/entities/lesson"
 import { getUserFullData } from "@/entities/user"
 import { LessonJoinActions, useLessons, useLessonTitles } from "@/features/lessonKit"
-import { getSampleHomework, getSampleRequests } from "@/shared/demo/extras"
+import { getSampleRequests } from "@/shared/demo/extras"
 import { cn } from "@/shared/lib/utils"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
 import { Button } from "@/shared/ui/button"
 import { PageContainer } from "@/shared/ui/PageHeader"
-import { AvatarStack, PersonAvatar, PreviewNote, ProgressBar } from "@/shared/ui/ds"
+import { AvatarStack, PersonAvatar, PreviewNote } from "@/shared/ui/ds"
 import { ErrorState, ListSkeleton } from "@/shared/ui/States"
 import { CreateLessonModal } from "@/widgets/createLessonModal"
 import { EditLessonModal } from "@/widgets/editLessonModal"
@@ -40,9 +41,7 @@ export function TutorHome() {
     const [openId, setOpenId] = useState<number | null | undefined>(undefined)
     const expanded = openId === undefined ? firstOpen : openId
     const todayCount = sorted.filter((lesson) => isToday(getLessonStart(lesson)) && lesson.status !== "CANCELLED").length
-    const homework = getSampleHomework(t)
     const tutorRequests = getSampleRequests(t)
-    const toReview = homework.filter((item) => item.status === "review")
 
     const monthLessons = sorted.filter((lesson) => format(getLessonStart(lesson), "yyyy-MM") === format(now, "yyyy-MM") && lesson.status !== "CANCELLED")
     const stats = [
@@ -199,24 +198,10 @@ export function TutorHome() {
 
                     <section>
                         <header className="flex items-center justify-between">
-                            <h2 className="text-lg font-semibold">{t("interface.home.tutor.forReview")}</h2>
+                            <h2 className="text-lg font-semibold">{t("interface.navigation.assignments")}</h2>
                             <Link to="/homework" className="text-sm font-medium text-primary underline-offset-4 hover:underline">{t("interface.home.tutor.seeAll")}</Link>
                         </header>
-                        <PreviewNote className="mt-1" />
-                        <ul className="mt-3 space-y-4">
-                            {toReview.concat(homework.filter((item) => item.status === "assigned").slice(0, 1)).map((item) => (
-                                <li key={item.id}>
-                                    <Link to={`/homework/${item.id}`} className="group flex gap-3">
-                                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border text-primary" aria-hidden><ClipboardCheck className="size-4" /></span>
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block truncate font-medium group-hover:text-primary">{item.title}</span>
-                                            <ProgressBar value={item.submitted / item.total} className="mt-2 h-1.5" />
-                                            <span className="mt-1.5 block text-xs text-muted-foreground">{item.group}{t("interface.home.tutor.submitted")}{item.submitted}{t("interface.home.tutor.of")}{item.total}</span>
-                                        </span>
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
+                        <HomeworkList mode="tutor" />
                     </section>
                 </aside>
             </div>
