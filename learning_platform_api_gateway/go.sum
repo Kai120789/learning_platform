@@ -2,6 +2,8 @@ github.com/Kai120789/learning_platform_proto v0.9.1 h1:Mjm9gbCJVIWytZE7Wxrp3r/0Q
 github.com/Kai120789/learning_platform_proto v0.9.1/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
 github.com/Kai120789/learning_platform_proto v0.9.3 h1:fvARzQ4D9fNlkK4WD3F2gLTvPCzFvB4PUrTrRT+EBgk=
 github.com/Kai120789/learning_platform_proto v0.9.3/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
+github.com/Kai120789/learning_platform_proto v0.10.5 h1:DnmzekvIYkXNpnAEp9lGYP4Yv0zsl/VWkduhl+oLVfM=
+github.com/Kai120789/learning_platform_proto v0.10.5/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/bsm/ginkgo/v2 v2.12.0 h1:Ny8MWAHyOepLGlLKYmXG4IEkioBysk6GpaRTLC8zwWs=

@@ -20,6 +20,7 @@ type Router struct {
 	MaterialRouter *MaterialRouter
 	TutorRouter    *TutorRouter
 	BoardRouter    *BoardRouter
+	PracticeRouter *PracticeRouter
 }
 
 type Handler struct {
@@ -32,6 +33,7 @@ type Handler struct {
 	MaterialHandler MaterialHandler
 	TutorHandler    TutorHandler
 	BoardHandler    BoardHandler
+	PracticeHandler PracticeHandler
 }
 
 func New(
@@ -74,6 +76,7 @@ func New(
 		MaterialRouter: NewMaterialRouter(),
 		TutorRouter:    NewTutorRouter(),
 		BoardRouter:    NewBoardRouter(),
+		PracticeRouter: NewPracticeRouter(),
 	}
 
 	router.UserRouter.UserRoutes(r, handler.UserHandler, jwtMiddleware, roleMiddleware)
@@ -85,6 +88,7 @@ func New(
 	router.MaterialRouter.MaterialRoutes(r, handler.MaterialHandler, jwtMiddleware, roleMiddleware)
 	router.TutorRouter.TutorRoutes(r, handler.TutorHandler, jwtMiddleware, roleMiddleware)
 	router.BoardRouter.BoardRoutes(r, handler.BoardHandler, jwtMiddleware, roleMiddleware)
+	router.PracticeRouter.PracticeRoutes(r, handler.PracticeHandler, jwtMiddleware, roleMiddleware)
 
 	r.Handle("/metrics", promhttp.Handler())
 

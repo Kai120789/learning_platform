@@ -11,6 +11,7 @@ type Client struct {
 	MaterialClient *MaterialClient
 	TutorClient    *TutorClient
 	BoardClient    *BoardClient
+	PracticeClient *PracticeClient
 }
 
 func NewClient(
@@ -24,6 +25,7 @@ func NewClient(
 	materialGrpcUrl string,
 	tutorGrpcUrl string,
 	boardGrpcUrl string,
+	practiceGrpcUrl string,
 ) (*Client, error) {
 	userGrpcConnection, err := NewUserGrpcConnection(userGrpcUrl)
 	if err != nil {
@@ -75,6 +77,11 @@ func NewClient(
 		return nil, err
 	}
 
+	practiceGrpcConnection, err := NewPracticeGrpcConnection(practiceGrpcUrl)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Client{
 		UserClient:     NewUserClient(userGrpcConnection),
 		AuthClient:     NewAuthClient(authGrpcConnection),
@@ -86,5 +93,6 @@ func NewClient(
 		MaterialClient: NewMaterialClient(materialGrpcConnection),
 		TutorClient:    NewTutorClient(tutorGrpcConnection),
 		BoardClient:    NewBoardClient(boardGrpcConnection),
+		PracticeClient: NewPracticeClient(practiceGrpcConnection),
 	}, nil
 }

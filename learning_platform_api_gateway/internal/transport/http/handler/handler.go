@@ -15,6 +15,7 @@ type Handler struct {
 	MaterialHandler *MaterialHandler
 	TutorHandler    *TutorHandler
 	BoardHandler    *BoardHandler
+	PracticeHandler *PracticeHandler
 }
 
 type Service struct {
@@ -27,6 +28,7 @@ type Service struct {
 	MaterialService MaterialService
 	TutorService    TutorService
 	BoardService    BoardService
+	PracticeService PracticeService
 }
 
 func New(service *Service, logger *zap.Logger, cfg *config.Config) *Handler {
@@ -40,5 +42,6 @@ func New(service *Service, logger *zap.Logger, cfg *config.Config) *Handler {
 		MaterialHandler: NewMaterialHandler(service.MaterialService, logger),
 		TutorHandler:    NewTutorHandler(service.TutorService, logger),
 		BoardHandler:    NewBoardHandler(service.BoardService, logger, cfg.BoardServiceHttpUrl),
+		PracticeHandler: NewPracticeHandler(service.PracticeService, logger),
 	}
 }

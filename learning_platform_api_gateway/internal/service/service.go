@@ -15,6 +15,7 @@ type Service struct {
 	MaterialService *MaterialService
 	TutorService    *TutorService
 	BoardService    *BoardService
+	PracticeService *PracticeService
 }
 
 type Client struct {
@@ -28,6 +29,7 @@ type Client struct {
 	MaterialClient MaterialClient
 	TutorClient    TutorClient
 	BoardClient    BoardClient
+	PracticeClient PracticeClient
 }
 
 func New(client *Client, redis *redis.RedisStorage) *Service {
@@ -36,10 +38,11 @@ func New(client *Client, redis *redis.RedisStorage) *Service {
 	tutorService := NewTutorService(client.TutorClient, subjectService, userTutorService)
 	mediaService := NewMediaService(client.MediaClient)
 	userService := NewUserService(client.UserClient, tutorService)
+	groupService := NewGroupService(client.GroupClient, userService, subjectService)
 	return &Service{
 		AuthService:     NewAuthService(client.AuthClient, userService, redis),
 		UserService:     userService,
-		GroupService:    NewGroupService(client.GroupClient, userService, subjectService),
+		GroupService:    groupService,
 		LessonService:   NewLessonService(client.LessonClient),
 		ScheduleService: NewScheduleService(client.ScheduleClient),
 		SubjectService:  subjectService,
@@ -47,5 +50,6 @@ func New(client *Client, redis *redis.RedisStorage) *Service {
 		MaterialService: NewMaterialService(client.MaterialClient, mediaService),
 		TutorService:    tutorService,
 		BoardService:    NewBoardService(client.BoardClient, tutorService, mediaService),
+		PracticeService: NewPracticeService(client.PracticeClient, groupService, mediaService),
 	}
 }

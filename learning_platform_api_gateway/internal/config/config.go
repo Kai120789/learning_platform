@@ -28,6 +28,7 @@ type Config struct {
 	TutorServiceUrl      string
 	BoardServiceUrl      string
 	BoardServiceHttpUrl  string
+	PracticeServiceUrl   string
 	RedisUrl             string
 	SignedKey            string
 	AccessTokenLiveTime  int64
@@ -81,6 +82,7 @@ func GetConfig() *Config {
 	cfg.TutorServiceUrl = getVaultSecretValue(serviceSecret, "TUTOR_SERVICE_URL")
 	cfg.BoardServiceUrl = getVaultSecretValue(serviceSecret, "BOARD_SERVICE_URL")
 	cfg.BoardServiceHttpUrl = getVaultSecretValue(serviceSecret, "BOARD_SERVICE_HTTP_URL")
+	cfg.PracticeServiceUrl = getVaultSecretValue(serviceSecret, "PRACTICE_SERVICE_URL")
 	cfg.SignedKey = getVaultSecretValue(securitySecret, "SIGNED_KEY")
 	cfg.RedisUrl = getVaultSecretValue(redisSecret, "REDIS_URL")
 

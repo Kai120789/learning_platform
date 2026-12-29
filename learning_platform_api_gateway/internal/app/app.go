@@ -44,6 +44,7 @@ func Start() {
 		cfg.MaterialServiceUrl,
 		cfg.TutorServiceUrl,
 		cfg.BoardServiceUrl,
+		cfg.PracticeServiceUrl,
 	)
 	if err != nil {
 		log.Fatal("init grpc client error", zap.Error(err))
@@ -60,6 +61,7 @@ func Start() {
 		MaterialClient: client.MaterialClient,
 		TutorClient:    client.TutorClient,
 		BoardClient:    client.BoardClient,
+		PracticeClient: client.PracticeClient,
 	}, redisLayer)
 
 	_ = serviceLayer
@@ -74,6 +76,7 @@ func Start() {
 		MaterialService: serviceLayer.MaterialService,
 		TutorService:    serviceLayer.TutorService,
 		BoardService:    serviceLayer.BoardService,
+		PracticeService: serviceLayer.PracticeService,
 	}, log, cfg)
 
 	jwtMiddleware := middleware.JWT([]byte(cfg.SignedKey), cfg.RefreshTokenLiveTime, serviceLayer.AuthService)
@@ -88,6 +91,7 @@ func Start() {
 		MaterialHandler: handlerLayer.MaterialHandler,
 		TutorHandler:    handlerLayer.TutorHandler,
 		BoardHandler:    handlerLayer.BoardHandler,
+		PracticeHandler: handlerLayer.PracticeHandler,
 	}, jwtMiddleware, middleware.MinNeededRole)
 
 	server := &http.Server{

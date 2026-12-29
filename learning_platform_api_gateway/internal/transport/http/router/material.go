@@ -29,7 +29,7 @@ func NewMaterialRouter() *MaterialRouter {
 	return &MaterialRouter{}
 }
 
-func (l *MaterialRouter) MaterialRoutes(
+func (m *MaterialRouter) MaterialRoutes(
 	r chi.Router,
 	h MaterialHandler,
 	jwtMiddleware func(http.Handler) http.Handler,
