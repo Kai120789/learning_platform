@@ -361,10 +361,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                     id={"question-" + item.id}
                                     tabIndex={-1}
                                     aria-label={i + 1 + ". " + t("practice." + item.type)}
-                                    className={cn(
-                                        "min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5",
-                                        item.type === "THEORY" && "border-dashed border-primary/40 bg-surface-2",
-                                    )}
+                                    className="min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
                                     key={item.id}
                                 >
                                     <div className="mb-4 flex min-h-8 items-center gap-2 sm:gap-3">
@@ -376,7 +373,10 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                             onMove={(to) => move(i, to)}
                                         />
                                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-                                            <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">
+                                            <h3 className="flex items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">
+                                                {item.type === "THEORY" && (
+                                                    <QuestionIcon kind={item.type} className="text-muted-foreground" />
+                                                )}
                                                 {t("practice." + item.type)}
                                             </h3>
                                             {item.max_score != null && (
@@ -624,13 +624,11 @@ function Outline({ items, jump }: { items: Item[]; jump: React.RefObject<number 
                                 active === item.id &&
                                     "border-primary/30 bg-accent font-medium text-accent-foreground hover:bg-accent",
                                 item.type === "THEORY" &&
-                                    "border-dashed border-primary/60 text-accent-foreground xl:border-primary/60",
+                                    "max-xl:border-dashed max-xl:border-primary/60 max-xl:text-accent-foreground",
                             )}
                         >
                             <span className="num shrink-0 text-center xl:w-5">{index + 1}</span>
-                            {item.type !== "THEORY" && (
-                                <QuestionIcon kind={item.type} className="hidden xl:block" />
-                            )}
+                            <QuestionIcon kind={item.type} className="hidden xl:block" />
                             <span className="hidden xl:inline">{t("practice." + item.type)}</span>
                         </a>
                     </li>

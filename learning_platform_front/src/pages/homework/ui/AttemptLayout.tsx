@@ -172,14 +172,14 @@ export function AttemptLayout({
                             id={"task-" + item.id}
                             className={cn(
                                 "scroll-mt-[13.5rem] space-y-4 rounded-xl border p-4 outline-none sm:p-5 lg:scroll-mt-40 xl:scroll-mt-6",
-                                theory && "border-dashed border-primary/40 bg-surface-2",
+                                theory && "bg-surface-2",
                             )}
                         >
                             <header className="flex flex-wrap items-center gap-2 text-sm">
                                 <span className="mr-1 grid size-7 shrink-0 place-items-center rounded-lg bg-accent font-semibold text-accent-foreground">
                                     {n}
                                 </span>
-                                {!theory && <QuestionIcon kind={item.type} className="text-muted-foreground" />}
+                                <QuestionIcon kind={item.type} className="text-muted-foreground" />
                                 <h2 className="min-w-0 flex-1 font-medium">{t("practice." + item.type)}</h2>
                                 {!theory && points && (
                                     <span className="ml-auto shrink-0 text-[13px] text-muted-foreground">

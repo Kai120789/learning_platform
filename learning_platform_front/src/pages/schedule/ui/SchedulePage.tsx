@@ -7,6 +7,7 @@ import {
     addWeeks,
     endOfWeek,
     format,
+    isSameMonth,
     isValid,
     parseISO,
     setHours,
@@ -14,12 +15,11 @@ import {
     startOfMonth,
     startOfWeek,
 } from "date-fns"
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, LayoutList, Plus, Square } from "lucide-react"
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, LayoutList, Plus, RotateCcw, Square } from "lucide-react"
 import { getLessonPhase, isLessonActive, type LessonData } from "@/entities/lesson"
 import { useCanEdit } from "@/entities/user"
 import { useGroups, useLessons, useLessonTitles } from "@/features/lessonKit"
 import { useDateLocale } from "@/shared/lib/dateLocale"
-import { useMediaQuery } from "@/shared/lib/useMediaQuery"
 import { Button } from "@/shared/ui/button"
 import { NativeSelect } from "@/shared/ui/NativeSelect"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
@@ -55,7 +55,6 @@ export default function SchedulePage() {
     const { lessons, isInitialLoading, hasError, reload } = useLessons()
     const { groups } = useGroups()
     const describe = useLessonTitles()
-    const isNarrow = useMediaQuery("(max-width: 1023px)")
 
     const view = (params.get("view") as View | null) ?? defaultView()
     const parsedDate = params.get("date") ? parseISO(params.get("date")!) : new Date()
@@ -113,13 +112,23 @@ export default function SchedulePage() {
     }))
 
     const weekStart = startOfWeek(anchor, { weekStartsOn: 1 })
+    const weekEnd = endOfWeek(anchor, { weekStartsOn: 1 })
     const days = view === "day" ? [startOfDay(anchor)] : Array.from({ length: 7 }, (_, index) => addDays(weekStart, index))
 
+    const sameMonth = isSameMonth(weekStart, weekEnd)
+    const weekPrefix = sameMonth
+        ? `${format(weekStart, "d")}–`
+        : `${format(weekStart, "d MMM", { locale })} – `
     const rangeLabel = view === "day"
         ? format(anchor, "EEEE, d MMMM", { locale })
         : view === "month"
             ? format(anchor, "LLLL yyyy", { locale })
-            : `${format(weekStart, "d MMM", { locale })} – ${format(endOfWeek(anchor, { weekStartsOn: 1 }), "d MMM yyyy", { locale })}`
+            : weekPrefix + format(weekEnd, sameMonth ? "d MMMM yyyy" : "d MMM yyyy", { locale })
+    const compactRangeLabel = view === "day"
+        ? format(anchor, "EEEEEE, d MMM", { locale })
+        : view === "week"
+            ? weekPrefix + format(weekEnd, "d MMM", { locale })
+            : rangeLabel
 
     const selected = lessons.find((lesson) => lesson.id === selectedId) ?? null
 
@@ -132,7 +141,7 @@ export default function SchedulePage() {
     const hasFilters = Boolean(groupFilter) || status !== "upcoming"
 
     return (
-        <PageContainer className="max-w-[1600px]">
+        <PageContainer className="@container max-w-[1600px]">
             <PageHeader
                 title={t("schedule.title")}
                 description={canEdit ? t("schedule.tutorSubtitle") : t("schedule.studentSubtitle")}
@@ -144,7 +153,7 @@ export default function SchedulePage() {
                 ) : undefined}
             />
 
-            <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+            <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-center @3xl:justify-between">
                 <SegmentedControl<View>
                     ariaLabel={t("schedule.layoutMode")}
                     value={view}
@@ -155,25 +164,14 @@ export default function SchedulePage() {
                         { value: "month", label: t("schedule.month"), icon: CalendarDays },
                         { value: "list", label: t("schedule.layoutList"), icon: LayoutList },
                     ]}
-                    className="self-start overflow-x-auto"
+                    className="grid w-full grid-cols-4 @3xl:w-[23rem] [&_button]:justify-center [&_button]:px-0 @max-xs:[&_svg]:hidden"
                 />
-                {view !== "list" && (
-                    <div className="flex items-center gap-1.5">
-                        <Button variant="outline" size="icon" onClick={() => shift(-1)} aria-label={t("v2.schedule.prev")}>
-                            <ChevronLeft className="size-4" />
-                        </Button>
-                        <Button variant="outline" onClick={() => goTo(new Date())}>{t("v2.schedule.today")}</Button>
-                        <Button variant="outline" size="icon" onClick={() => shift(1)} aria-label={t("v2.schedule.next")}>
-                            <ChevronRight className="size-4" />
-                        </Button>
-                        <span className="ml-2 text-sm font-semibold first-letter:uppercase" aria-live="polite">{rangeLabel}</span>
-                    </div>
-                )}
-                <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+                <div className="flex min-w-0 items-center gap-2">
                     <NativeSelect
                         aria-label={t("common.group")}
-                        containerClassName="w-auto"
-                        className="h-9 min-w-40"
+                        title={groups.find((group) => String(group.id) === groupFilter)?.title}
+                        containerClassName="flex-1 @3xl:w-44 @3xl:flex-none"
+                        className="h-9 truncate text-sm"
                         value={groupFilter}
                         onChange={(event) => update({ group: event.target.value })}
                     >
@@ -184,8 +182,8 @@ export default function SchedulePage() {
                     </NativeSelect>
                     <NativeSelect
                         aria-label={t("common.status")}
-                        containerClassName="w-auto"
-                        className="h-9 min-w-40"
+                        containerClassName="flex-1 @3xl:w-40 @3xl:flex-none"
+                        className="h-9 truncate text-sm"
                         value={status}
                         onChange={(event) => update({ status: event.target.value === "upcoming" ? null : event.target.value })}
                     >
@@ -195,8 +193,15 @@ export default function SchedulePage() {
                         <option value="cancelled">{t("v2.schedule.statusCancelled")}</option>
                     </NativeSelect>
                     {hasFilters && (
-                        <Button variant="ghost" onClick={() => update({ group: null, status: null })}>
-                            {t("v2.schedule.resetFilters")}
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="@3xl:order-first"
+                            title={t("v2.schedule.resetFilters")}
+                            aria-label={t("v2.schedule.resetFilters")}
+                            onClick={() => update({ group: null, status: null })}
+                        >
+                            <RotateCcw />
                         </Button>
                     )}
                 </div>
@@ -206,63 +211,75 @@ export default function SchedulePage() {
                 <ErrorState onRetry={reload} />
             ) : isInitialLoading ? (
                 <Skeleton className="h-[520px] w-full rounded-xl" />
+            ) : view === "list" ? (
+                filtered.length === 0 ? (
+                    <EmptyState
+                        title={hasFilters ? t("v2.schedule.nothingFound") : t("lessons.empty")}
+                        description={hasFilters ? t("v2.schedule.nothingFoundHint") : undefined}
+                        action={hasFilters
+                            ? <Button variant="outline" onClick={() => update({ group: null, status: null })}>{t("v2.schedule.resetFilters")}</Button>
+                            : canEdit ? <Button onClick={() => openCreate()}>{t("lessons.create")}</Button> : undefined}
+                    />
+                ) : (
+                    <LessonsList lessons={filtered} describe={describe} />
+                )
             ) : (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px] [&>*]:min-w-0">
-                    <div className="min-w-0">
-                        {view === "list" ? (
-                            filtered.length === 0 ? (
-                                <EmptyState
-                                    title={hasFilters ? t("v2.schedule.nothingFound") : t("lessons.empty")}
-                                    description={hasFilters ? t("v2.schedule.nothingFoundHint") : undefined}
-                                    action={hasFilters
-                                        ? <Button variant="outline" onClick={() => update({ group: null, status: null })}>{t("v2.schedule.resetFilters")}</Button>
-                                        : canEdit ? <Button onClick={() => openCreate()}>{t("lessons.create")}</Button> : undefined}
-                                />
-                            ) : (
-                                <LessonsList lessons={filtered} describe={describe} />
-                            )
-                        ) : view === "month" ? (
-                            <MonthGrid
-                                month={startOfMonth(anchor)}
-                                items={calendarItems}
-                                onSelect={setSelectedId}
-                                onDayClick={(day) => update({ view: "day", date: format(day, "yyyy-MM-dd") })}
-                            />
-                        ) : (
-                            <TimeGrid
-                                days={days}
-                                items={calendarItems}
-                                selectedId={selectedId}
-                                onSelect={setSelectedId}
-                                onCreateAt={canEdit ? (day, hour) => openCreate(setHours(startOfDay(day), hour)) : undefined}
-                                onDayClick={view === "week" ? (day) => update({ view: "day", date: format(day, "yyyy-MM-dd") }) : undefined}
-                            />
-                        )}
+                <section
+                    className="overflow-hidden rounded-xl border bg-card"
+                    aria-label={rangeLabel}
+                    aria-description={t(canEdit ? "v2.schedule.hintTutor" : "v2.schedule.hintStudent")}
+                >
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center border-b p-2 @sm:p-3 @xl:px-5">
+                        <div className="col-start-2 flex items-center gap-1 @max-xs:gap-0">
+                            <Button variant="ghost" size="icon-sm" onClick={() => shift(-1)} aria-label={t("v2.schedule.prev")}>
+                                <ChevronLeft />
+                            </Button>
+                            <h2
+                                className="w-32 text-center font-display text-sm font-semibold first-letter:uppercase @max-xs:w-28 @max-xs:text-xs @lg:w-60 @lg:text-lg"
+                                aria-live="polite"
+                                title={rangeLabel}
+                            >
+                                <span className="@max-lg:hidden">{rangeLabel}</span>
+                                <span className="@lg:hidden">{compactRangeLabel}</span>
+                            </h2>
+                            <Button variant="ghost" size="icon-sm" onClick={() => shift(1)} aria-label={t("v2.schedule.next")}>
+                                <ChevronRight />
+                            </Button>
+                        </div>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="justify-self-end @max-sm:px-1.5 @max-sm:text-xs"
+                            onClick={() => goTo(new Date())}
+                            aria-label={t("v2.schedule.today")}
+                            title={t("v2.schedule.today")}
+                        >
+                            <CalendarDays className="@min-[22rem]:hidden" />
+                            <span className="@max-[22rem]:hidden">{t("v2.schedule.today")}</span>
+                        </Button>
                     </div>
-
-                    <div className="hidden lg:block">
-                        {selected ? (
-                            <div className="sticky top-4">
-                                <LessonPreview
-                                    lesson={selected}
-                                    info={describe(selected)}
-                                    canEdit={canEdit}
-                                    onEdit={setEditing}
-                                    onClose={() => setSelectedId(null)}
-                                />
-                            </div>
-                        ) : view !== "list" ? (
-                            <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-                                {canEdit ? t("v2.schedule.hintTutor") : t("v2.schedule.hintStudent")}
-                            </div>
-                        ) : null}
-                    </div>
-                </div>
+                    {view === "month" ? (
+                        <MonthGrid
+                            month={startOfMonth(anchor)}
+                            items={calendarItems}
+                            onSelect={setSelectedId}
+                            onDayClick={(day) => update({ view: "day", date: format(day, "yyyy-MM-dd") })}
+                        />
+                    ) : (
+                        <TimeGrid
+                            days={days}
+                            items={calendarItems}
+                            selectedId={selectedId}
+                            onSelect={setSelectedId}
+                            onCreateAt={canEdit ? (day, hour) => openCreate(setHours(startOfDay(day), hour)) : undefined}
+                            onDayClick={view === "week" ? (day) => update({ view: "day", date: format(day, "yyyy-MM-dd") }) : undefined}
+                        />
+                    )}
+                </section>
             )}
 
-            {/* On small screens the selected lesson opens as a dialog */}
-            <Dialog open={Boolean(selected) && isNarrow} onOpenChange={(open) => { if (!open) setSelectedId(null) }}>
-                <DialogContent className="p-0 sm:max-w-md" showCloseButton={false}>
+            <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelectedId(null) }}>
+                <DialogContent className="max-h-[90dvh] overflow-y-auto p-0 sm:max-w-md" showCloseButton={false} aria-describedby={undefined}>
                     <DialogTitle className="sr-only">{selected ? describe(selected).title : ""}</DialogTitle>
                     {selected && (
                         <LessonPreview

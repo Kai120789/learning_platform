@@ -55,43 +55,38 @@ export function TimeGrid({ days, items, selectedId, onSelect, onCreateAt, onDayC
     }, [dayKey])
 
     const gridHeight = hours.length * ROW
+    const columns = `3.25rem repeat(${days.length}, minmax(0, 1fr))`
 
     return (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <div className="grid border-b border-border" style={{ gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))` }}>
-                <div />
-                {days.map((day) => {
-                    const today = isToday(day)
-                    const label = (
-                        <>
-                            <span className="block text-xs text-muted-foreground uppercase">{format(day, "EEEEEE", { locale })}</span>
-                            <span className={cn(
-                                "mx-auto mt-0.5 flex size-7 items-center justify-center rounded-full text-sm font-semibold",
-                                today && "bg-primary text-primary-foreground",
-                            )}>
-                                {format(day, "d")}
-                            </span>
-                        </>
-                    )
-                    return onDayClick ? (
-                        <button
-                            key={day.toISOString()}
-                            type="button"
-                            onClick={() => onDayClick(day)}
-                            className="cursor-pointer border-l border-border py-2 text-center hover:bg-muted/60"
-                            aria-label={format(day, "EEEE, d MMMM", { locale })}
-                        >
-                            {label}
-                        </button>
-                    ) : (
-                        <div key={day.toISOString()} className="border-l border-border py-2 text-center">{label}</div>
-                    )
-                })}
-            </div>
+        <div ref={scrollRef} className="max-h-[min(66svh,684px)] overflow-auto">
+            <div className={days.length > 1 ? "min-w-[52rem]" : undefined}>
+                {onDayClick && (
+                    <div className="sticky top-0 z-30 grid border-b bg-surface-2" style={{ gridTemplateColumns: columns }}>
+                        <div className="sticky left-0 z-10 bg-surface-2" />
+                        {days.map((day) => (
+                            <button
+                                key={day.toISOString()}
+                                type="button"
+                                onClick={() => onDayClick(day)}
+                                className="flex cursor-pointer items-center justify-center gap-1 border-l py-2 transition-colors hover:bg-accent"
+                                aria-label={format(day, "EEEE, d MMMM", { locale })}
+                            >
+                                <span className="text-xs font-medium text-muted-foreground first-letter:uppercase">
+                                    {format(day, "EEEEEE", { locale })}
+                                </span>
+                                <span className={cn(
+                                    "flex size-7 items-center justify-center rounded-full text-sm font-semibold",
+                                    isToday(day) && "bg-primary text-primary-foreground",
+                                )}>
+                                    {format(day, "d")}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                )}
 
-            <div ref={scrollRef} className="max-h-[min(62svh,640px)] overflow-y-auto">
-                <div className="relative grid border-t border-transparent pt-2" style={{ gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))`, height: gridHeight + 8 }}>
-                    <div className="relative">
+                <div className="relative grid border-t border-transparent pt-2" style={{ gridTemplateColumns: columns, height: gridHeight + 8 }}>
+                    <div className="sticky left-0 z-20 bg-card">
                         {hours.map((hour) => (
                             <div key={hour} className="pr-2 text-right text-[11px] text-muted-foreground tabular-nums" style={{ height: ROW }}>
                                 <span className="relative -top-2">{String(hour).padStart(2, "0")}:00</span>
@@ -142,11 +137,12 @@ export function TimeGrid({ days, items, selectedId, onSelect, onCreateAt, onDayC
                                             type="button"
                                             onClick={() => onSelect(lesson.id)}
                                             className={cn(
-                                                "absolute inset-x-1 z-10 cursor-pointer overflow-hidden rounded-md border px-1.5 py-1 text-left text-xs leading-tight shadow-sm transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                                "absolute inset-x-1 z-10 cursor-pointer overflow-hidden rounded-md border border-l-[3px] px-2 py-1 text-left text-xs leading-tight transition-shadow hover:shadow-soft focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                                 phaseBlock[phase],
                                                 selectedId === lesson.id && "ring-2 ring-primary",
                                             )}
                                             style={{ top, height }}
+                                            title={`${title} · ${formatLessonTimeRange(lesson)}`}
                                         >
                                             <span className="block truncate font-semibold">{title}</span>
                                             {height > 34 && <span className="block truncate opacity-80">{formatLessonTimeRange(lesson)}</span>}

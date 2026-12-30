@@ -1,7 +1,7 @@
 import type { LessonPhase } from "@/entities/lesson"
 
 export const phaseBlock: Record<LessonPhase, string> = {
-    scheduled: "bg-[var(--status-muted-bg)] text-[var(--status-muted-fg)] border-[var(--status-muted-fg)]/20",
+    scheduled: "bg-accent text-accent-foreground border-primary/15 border-l-primary/75",
     soon: "bg-[var(--status-info-bg)] text-[var(--status-info-fg)] border-[var(--status-info-fg)]/30",
     overdue: "bg-[var(--status-warn-bg)] text-[var(--status-warn-fg)] border-[var(--status-warn-fg)]/30",
     live: "bg-[var(--status-ok-bg)] text-[var(--status-ok-fg)] border-[var(--status-ok-fg)]/30",
@@ -10,7 +10,7 @@ export const phaseBlock: Record<LessonPhase, string> = {
 }
 
 export const phaseDot: Record<LessonPhase, string> = {
-    scheduled: "bg-[var(--status-muted-fg)]",
+    scheduled: "bg-primary",
     soon: "bg-[var(--status-info-fg)]",
     overdue: "bg-[var(--status-warn-fg)]",
     live: "bg-[var(--status-ok-fg)]",

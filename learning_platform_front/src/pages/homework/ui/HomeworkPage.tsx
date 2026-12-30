@@ -266,6 +266,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                 >
                     {list.map((row) => {
                         const student = "practice_id" in row
+                        const studentCard = grid && student
                         const id = student ? row.practice_id : row.id
                         const end = student ? row.access_end_time : row.end_time
                         const selectedRow = selected.includes(id)
@@ -302,8 +303,9 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                                     className={cn(
                                         "grid h-full min-w-0 items-center rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                         grid
-                                            ? "grid-cols-[auto_1fr] grid-rows-[auto_1fr_auto] gap-3 p-5"
+                                            ? "grid-cols-[auto_1fr] gap-3 p-5"
                                             : "grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 px-4 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:px-5",
+                                        grid && (student ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"),
                                         canEdit && !grid && "pl-11 sm:pl-14",
                                     )}
                                 >
@@ -316,10 +318,16 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                                     >
                                         <Icon className="size-[19px]" />
                                     </span>
+                                    {studentCard && (
+                                        <div className="justify-self-end">
+                                            <PracticeStatus status={row.last_attempt_status} />
+                                        </div>
+                                    )}
                                     <h2
                                         className={cn(
                                             "min-w-0 font-display font-semibold leading-tight [overflow-wrap:anywhere] group-hover:text-accent-foreground",
                                             grid ? "line-clamp-2 text-[17px]" : "text-[16px] sm:col-start-2",
+                                            studentCard && "col-span-2",
                                             grid && canEdit && "pr-6",
                                             !grid && !row.description && "sm:row-span-2",
                                         )}
@@ -333,6 +341,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                                                 grid
                                                     ? "col-span-2 line-clamp-2 self-start"
                                                     : "row-start-2 line-clamp-2 sm:col-start-2 sm:line-clamp-1",
+                                                studentCard && "-mt-1.5",
                                             )}
                                         >
                                             {row.description}
@@ -340,13 +349,13 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                                     )}
                                     <div
                                         className={cn(
-                                            "flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-muted-foreground",
+                                            "grid min-w-0 items-center gap-x-2 gap-y-1.5 text-[13px] text-muted-foreground",
                                             grid
-                                                ? "col-span-2 row-start-3 mt-1 border-t pt-3"
-                                                : "col-start-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:max-w-52 sm:justify-end",
+                                                ? "col-span-2 -row-start-2 mt-1 grid-cols-[minmax(0,1fr)_auto] border-t pt-3"
+                                                : "col-start-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:max-w-52 sm:justify-items-end",
                                         )}
                                     >
-                                        {student && <PracticeStatus status={row.last_attempt_status} />}
+                                        {student && !grid && <PracticeStatus status={row.last_attempt_status} />}
                                         {template ? (
                                             <span className="text-accent-foreground">{t("practice.open")}</span>
                                         ) : (
@@ -365,7 +374,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                                                     : t("practice.noDeadline")}
                                             </span>
                                         )}
-                                        {grid && <LinkIcon className="ml-auto size-4" />}
+                                        {grid && <LinkIcon className="size-4" />}
                                     </div>
                                     {!grid && (
                                         <LinkIcon className="col-start-2 row-start-1 row-span-3 size-4 text-muted-foreground group-hover:text-accent-foreground sm:col-start-4 sm:row-span-2" />
