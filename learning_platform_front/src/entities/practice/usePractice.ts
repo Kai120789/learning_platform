@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { practiceApi } from "./api"
 
-export function usePractice<T>(path: string) {
+export function usePractice<T>(path: string | null) {
     const [version, setVersion] = useState(0)
+    const reload = useCallback(() => setVersion((v) => v + 1), [])
     const [state, setState] = useState<{ path: string; version: number; data?: T; failed?: boolean }>()
     useEffect(() => {
+        if (path === null) return
         const controller = new AbortController()
         practiceApi
             .read<T>(path, controller.signal)
@@ -20,7 +22,7 @@ export function usePractice<T>(path: string) {
     return {
         data: current?.data,
         failed: current?.failed,
-        loading: current?.version !== version,
-        reload: () => setVersion((v) => v + 1),
+        loading: path !== null && current?.version !== version,
+        reload,
     }
 }

@@ -56,9 +56,49 @@ export type Preview = Title & {
     max_attempts: number | null
     additional_attempts: number
     used_attempts: number
+    attempt_duration_min: number | null
+    last_attempt_id: number | null
     score: number | null
     last_attempt_status: "IN_PROGRESS" | "SUBMITTED" | "CHECKED" | "RETURNED" | null
 }
+export type Access = {
+    student_id: number
+    access_end_time: string | null
+    used_attempts_count: number
+    additional_attempts_count: number
+}
+
+export type Answer = {
+    selected?: number[]
+    labels?: string[]
+    value?: string | number
+    gaps?: string[]
+    pairs?: string[][]
+    order?: string[]
+    filenames?: string[]
+}
+export type Draft = { practice_item_id: number; answer: Answer; media_object_ids: string[] }
+export type Attempt = {
+    id: number
+    status: NonNullable<Preview["last_attempt_status"]>
+    attempt_number: number
+    started_at: string
+    expires_at: string | null
+    submitted_at: string | null
+    score: number | null
+    comment: string | null
+    revision: number
+    questions_order: number[] | null
+    answers:
+        | (Omit<Draft, "media_object_ids"> & {
+              score: number | null
+              review_comment: string | null
+              practice_attempt_answer_medias: Attachment[] | null
+          })[]
+        | null
+}
+export type Session = { practice: Practice; attempt: Attempt }
+
 const base = import.meta.env.VITE_SERVER_ENDPOINT + "/api/practice"
 export const listPath = (template: boolean) => (template ? "/template" : "/tutor")
 export const detailPath = (template: boolean, id: number) => (template ? "/template/" : "/") + id
@@ -91,6 +131,25 @@ export const practiceApi = {
             base + path + "/item/reorder",
             template ? { practice_template_item_ids: ids } : { practice_item_ids: ids },
         ),
+    grant: (id: number, student_ids: number[], group_id?: number) =>
+        $api.post(base + "/" + id + "/access", { student_ids, group_id }),
+    revoke: (id: number, student_ids: number[]) =>
+        $api.delete(base + "/" + id + "/access", { data: { student_ids } }),
+    deadline: (id: number, student: number, new_access_end_time: string | null) =>
+        $api.patch(base + "/" + id + "/student/" + student + "/deadline", { new_access_end_time }),
+    addAttempts: (id: number, student: number, added_additional_attempts: number) =>
+        $api.post(base + "/" + id + "/student/" + student + "/additional-attempts", { added_additional_attempts }),
+    async start(id: number) {
+        return (await $api.post<Session>(base + "/" + id + "/attempt")).data
+    },
+    async saveAnswers(id: number, attempt: number, revision: number, answers: Draft[]) {
+        const path = base + "/" + id + "/attempt/" + attempt + "/answers"
+        return (await $api.patch<{ revision: number }>(path, { revision, answers })).data.revision
+    },
+    async submit(id: number, attempt: number, revision: number) {
+        const path = base + "/" + id + "/attempt/" + attempt + "/submit"
+        return (await $api.post<Attempt>(path, { revision })).data
+    },
     async upload(files: File[]) {
         const body = new FormData()
         files.forEach((file) => body.append("files", file))

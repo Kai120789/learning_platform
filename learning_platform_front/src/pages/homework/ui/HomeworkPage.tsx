@@ -19,6 +19,7 @@ import { usePractice } from "@/entities/practice/usePractice"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
+import { StatusBadge } from "@/shared/ui/StatusBadge"
 import { SegmentedControl } from "@/shared/ui/SegmentedControl"
 import { cn } from "@/shared/lib/utils"
 import { ListSkeleton } from "@/shared/ui/States"
@@ -26,6 +27,18 @@ import { Checkbox } from "@/shared/ui/Checkbox"
 import { CardGridSkeleton, EmptyState, ErrorState } from "@/shared/ui/States"
 import { useConfirm } from "@/shared/ui/confirmContext"
 import { CreateHomeworkDialog } from "./CreateHomeworkDialog"
+
+function canAttempt(row: Preview) {
+    if (!row.items_count) return false
+    const now = Date.now()
+    if (row.start_time && Date.parse(row.start_time) > now) return false
+    if (row.access_end_time && Date.parse(row.access_end_time) <= now) return false
+    return (
+        row.last_attempt_status === "IN_PROGRESS" ||
+        row.max_attempts == null ||
+        row.used_attempts < row.max_attempts + row.additional_attempts
+    )
+}
 
 export default function HomeworkPage() {
     const canEdit = useCanEdit()
@@ -39,6 +52,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
     const confirm = useConfirm()
     const [params, setParams] = useSearchParams()
     const query = params.get("q") ?? ""
+    const status = !canEdit ? (params.get("status") ?? "") : ""
     const grid = params.get("view") === "grid"
     function filter(key: string, value: string) {
         const next = new URLSearchParams(params)
@@ -54,9 +68,14 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
     const { data, loading, failed, reload } = usePractice<(Practice | Preview)[]>(
         canEdit ? listPath(template) : "/student",
     )
-    const list = (data ?? []).filter((row) =>
-        (row.title + " " + (row.description ?? "")).toLowerCase().includes(query.toLowerCase().trim()),
-    )
+    const list = (data ?? []).filter((row) => {
+        if (status && "practice_id" in row) {
+            const sent = row.last_attempt_status === "SUBMITTED" || row.last_attempt_status === "CHECKED"
+            if (status === "sent" && !sent) return false
+            if (status === "todo" && !canAttempt(row)) return false
+        }
+        return (row.title + " " + (row.description ?? "")).toLowerCase().includes(query.toLowerCase().trim())
+    })
     const heading = t(template ? "practice.newTemplate" : "practice.new")
     const Icon = template ? Files : ClipboardCheck
     async function remove() {
@@ -101,7 +120,20 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                     )
                 }
             />
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                {!canEdit && (
+                    <SegmentedControl
+                        ariaLabel={t("practice.library")}
+                        value={status}
+                        options={[
+                            { value: "", label: t("attempt.all") },
+                            { value: "todo", label: t("attempt.todo") },
+                            { value: "sent", label: t("attempt.submitted") },
+                        ]}
+                        onChange={(v) => filter("status", v)}
+                        className="self-start max-[360px]:[&_button]:px-2"
+                    />
+                )}
                 {canEdit && (
                     <SegmentedControl
                         ariaLabel={t("practice.library")}
@@ -200,7 +232,11 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                 <EmptyState
                     icon={<Icon />}
                     title={t(
-                        query ? "practice.noResults" : template ? "practice.emptyTemplates" : "practice.empty",
+                        query || status
+                            ? "practice.noResults"
+                            : template
+                              ? "practice.emptyTemplates"
+                              : "practice.empty",
                     )}
                     action={
                         query ? (
@@ -311,9 +347,19 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                                         )}
                                     >
                                         {student && (
-                                            <span className="font-medium text-accent-foreground">
+                                            <StatusBadge
+                                                tone={
+                                                    row.last_attempt_status === "CHECKED"
+                                                        ? "ok"
+                                                        : row.last_attempt_status === "RETURNED"
+                                                          ? "warn"
+                                                          : row.last_attempt_status === "SUBMITTED"
+                                                            ? "muted"
+                                                            : "info"
+                                                }
+                                            >
                                                 {t("practice." + (row.last_attempt_status ?? "assigned"))}
-                                            </span>
+                                            </StatusBadge>
                                         )}
                                         {template ? (
                                             <span className="text-accent-foreground">{t("practice.open")}</span>

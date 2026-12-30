@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
     Ellipsis,
     ListOrdered,
+    LockKeyhole,
     RotateCcw,
     CalendarDays,
     CalendarCheck,
@@ -27,16 +28,16 @@ import {
     listLink,
     mediaIDs,
     practiceApi,
+    type Access,
     type Item,
     type Practice,
-    type Preview,
 } from "@/entities/practice/api"
 import { usePractice } from "@/entities/practice/usePractice"
 import { getMediaObjectUrl } from "@/shared/lib/mediaObjectUrl"
 import { Button } from "@/shared/ui/button"
 import { useConfirm } from "@/shared/ui/confirmContext"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
-import { Section } from "@/shared/ui/ds"
+import { PracticeAccess } from "./PracticeAccess"
 import { EmptyState, ErrorState, ListSkeleton } from "@/shared/ui/States"
 import { cn } from "@/shared/lib/utils"
 import { QuestionIcon } from "./QuestionType"
@@ -49,7 +50,7 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
 } from "@/shared/ui/DropdownMenu"
-import { StatusBadge } from "@/shared/ui/StatusBadge"
+import { StudentPractice } from "./StudentPractice"
 import { CreateHomeworkDialog } from "./CreateHomeworkDialog"
 import { PracticeOptions } from "./PracticeOptions"
 import { ItemEditor } from "./ItemEditor"
@@ -61,57 +62,12 @@ export default function HomeworkDetailPage() {
     const canEdit = useCanEdit()
     return (
         <PageContainer>
-            {canEdit ? <Editor key={detailPath(template, id)} id={id} template={template} /> : <Student id={id} />}
+            {canEdit ? (
+                <Editor key={detailPath(template, id)} id={id} template={template} />
+            ) : (
+                <StudentPractice key={id} id={id} />
+            )}
         </PageContainer>
-    )
-}
-
-function Student({ id }: { id: number }) {
-    const { t, i18n } = useTranslation()
-    const { data, loading, failed, reload } = usePractice<Preview[]>("/student")
-    if (loading) return <ListSkeleton />
-    if (failed) return <ErrorState onRetry={reload} />
-    const row = data?.find((p) => p.practice_id === id)
-    if (!row)
-        return (
-            <EmptyState
-                title={t("interface.homework.assignmentNotFound")}
-                action={<Link to="/homework">{t("practice.back")}</Link>}
-            />
-        )
-    return (
-        <>
-            <PageHeader
-                title={row.title}
-                description={row.description}
-                breadcrumbs={[
-                    { label: t("interface.navigation.assignments"), to: "/homework" },
-                    { label: row.title },
-                ]}
-            />
-            <Section bodyClassName="space-y-3 text-sm">
-                <StatusBadge tone="info">{t("practice." + (row.last_attempt_status ?? "assigned"))}</StatusBadge>
-                <p>
-                    {t("practice.items")}: {row.items_count}
-                </p>
-                <p>
-                    {t("practice.attempts")}: {row.used_attempts} /{" "}
-                    {row.max_attempts == null
-                        ? t("practice.unlimited")
-                        : row.max_attempts + row.additional_attempts}
-                </p>
-                {row.access_end_time && (
-                    <p>
-                        {t("practice.until")} {new Date(row.access_end_time).toLocaleString(i18n.language)}
-                    </p>
-                )}
-                {row.score != null && (
-                    <p>
-                        {t("practice.score")}: {row.score}
-                    </p>
-                )}
-            </Section>
-        </>
     )
 }
 
@@ -121,11 +77,19 @@ function Editor({ id, template }: { id: number; template: boolean }) {
     const confirm = useConfirm()
     const path = detailPath(template, id)
     const { data: row, loading, failed, reload } = usePractice<Practice>(path)
+    const students = usePractice<Access[] | null>(template ? null : path + "/students")
+    const started = students.data?.some((student) => student.used_attempts_count > 0) ?? false
+    const checkAttempts = students.reload
     const [dialog, setDialog] = useState<"title" | "new" | Item | null>(null)
     const [reset, setReset] = useState(0)
     const [preview, setPreview] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState(false)
+    useEffect(() => {
+        if (template || started) return
+        window.addEventListener("focus", checkAttempts)
+        return () => window.removeEventListener("focus", checkAttempts)
+    }, [checkAttempts, template, started])
     const movedId = useRef<number | null>(null)
     const jump = useRef<number | null>(null)
     useEffect(() => {
@@ -146,7 +110,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
             {t("practice.back")}
         </Link>
     )
-    if (!row && loading) return <ListSkeleton />
+    if ((!row && loading) || (students.loading && students.data === undefined && !dialog)) return <ListSkeleton />
     if (failed || !row)
         return (
             <>
@@ -168,6 +132,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
             if (refresh) reload()
         } catch {
             setError(true)
+            checkAttempts()
         } finally {
             setBusy(false)
         }
@@ -197,7 +162,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
         }, false)
     }
     function move(i: number, to: number) {
-        if (locked || i === to || to < 0 || to >= items.length) return
+        if (locked || started || i === to || to < 0 || to >= items.length) return
         const ids = items.map((x) => x.id)
         const [moved] = ids.splice(i, 1)
         ids.splice(to, 0, moved)
@@ -225,6 +190,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 ]}
                 actions={
                     <>
+                        {!template && !preview && <PracticeAccess row={row} />}
                         {template && !preview && (
                             <Button
                                 className="max-sm:px-3"
@@ -239,12 +205,12 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                         <Button
                             variant={preview ? "default" : "outline"}
                             aria-pressed={preview}
-                            className={template && !preview ? "max-sm:w-9 max-sm:px-0" : undefined}
+                            className={!preview ? "max-sm:w-9 max-sm:px-0" : undefined}
                             title={t(preview ? "practice.toEditor" : "practice.previewShort")}
                             onClick={() => setPreview(!preview)}
                         >
                             {preview ? <Pencil /> : <Eye />}
-                            <span className={template && !preview ? "max-sm:sr-only" : undefined}>
+                            <span className={!preview ? "max-sm:sr-only" : undefined}>
                                 {t(preview ? "practice.toEditor" : "practice.previewShort")}
                             </span>
                         </Button>
@@ -354,13 +320,23 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                             {t("practice.reset")}
                         </Button>
                     )}
-                    {!preview && (
+                    {!preview && !started && (
                         <Button disabled={locked} onClick={() => setDialog("new")}>
                             <Plus />
                             {t("practice.newItem")}
                         </Button>
                     )}
                 </div>
+                {!preview && started && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+                        <LockKeyhole className="size-4" aria-hidden />
+                        <span className="min-w-48 flex-1">{t("practice.itemsLocked")}</span>
+                        <Button variant="outline" size="sm" disabled={locked} onClick={() => copy()}>
+                            <Copy />
+                            {t("practice.copy")}
+                        </Button>
+                    </div>
+                )}
                 {!items.length ? (
                     <EmptyState
                         icon={<ClipboardList />}
@@ -389,19 +365,21 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                         <QuestionNumber
                                             index={i}
                                             total={items.length}
-                                            preview={preview}
+                                            preview={preview || started}
                                             disabled={locked}
                                             onMove={(to) => move(i, to)}
                                         />
                                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-                                            <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{t("practice." + item.type)}</h3>
+                                            <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">
+                                                {t("practice." + item.type)}
+                                            </h3>
                                             {item.max_score != null && (
                                                 <span className="num text-[13px] text-muted-foreground">
                                                     {t("practice.points", { count: item.max_score })}
                                                 </span>
                                             )}
                                         </div>
-                                        {!preview && (
+                                        {!preview && !started && (
                                             <div className="flex shrink-0 items-center">
                                                 <Button
                                                     size="icon-sm"
@@ -485,6 +463,8 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 dialog && (
                     <ItemEditor
                         path={path}
+                        started={started}
+                        checkAttempts={checkAttempts}
                         item={dialog === "new" ? undefined : dialog}
                         close={() => setDialog(null)}
                         reload={reload}

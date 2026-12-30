@@ -47,7 +47,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                                     {options.cancelText ?? t("v2.common.cancel")}
                                 </Button>
                                 <Button
-                                    className={options.tone === "danger" ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
+                                    variant={options.tone === "danger-outline" ? "outline" : "default"}
+                                    className={
+                                        options.tone === "danger-outline"
+                                            ? "text-destructive"
+                                            : options.tone === "danger"
+                                              ? "bg-destructive text-white hover:bg-destructive/90"
+                                              : undefined
+                                    }
                                     onClick={() => close(true)}
                                 >
                                     {options.confirmText}

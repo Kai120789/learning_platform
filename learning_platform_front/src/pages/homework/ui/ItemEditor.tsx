@@ -23,11 +23,15 @@ function defaultGrade(kind: Kind): Grading {
 export function ItemEditor({
     path,
     item,
+    started,
+    checkAttempts,
     close,
     reload,
 }: {
     path: string
     item?: Item
+    started: boolean
+    checkAttempts: () => void
     close: () => void
     reload: () => void
 }) {
@@ -143,7 +147,7 @@ export function ItemEditor({
 
     async function submit(e: React.FormEvent) {
         e.preventDefault()
-        if (busy) return
+        if (busy || started) return
         if (!text.trim()) {
             prompt.current?.focus()
             setError("missingText")
@@ -208,6 +212,7 @@ export function ItemEditor({
             reload()
         } catch {
             setError("failure")
+            checkAttempts()
         } finally {
             setBusy(false)
         }
@@ -428,9 +433,9 @@ export function ItemEditor({
                     </aside>
                 </div>
                 <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
-                    {error && (
+                    {(started || error) && (
                         <p className="mr-auto max-sm:w-full text-destructive" role="alert">
-                            {t("practice." + error)}
+                            {t(started ? "practice.itemsLocked" : "practice." + error)}
                         </p>
                     )}
                     <Button
@@ -464,7 +469,7 @@ export function ItemEditor({
                         type="submit"
                         className={showPreview ? "max-lg:hidden" : ""}
                         form="question-editor"
-                        disabled={busy}
+                        disabled={busy || started}
                     >
                         {busy && <LoaderCircle className="motion-safe:animate-spin" />}
                         {t(busy ? "practice.saving" : "practice.save")}

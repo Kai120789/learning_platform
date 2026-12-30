@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ArrowDown, ArrowUp, Check, ChevronDown, Circle, Mic, Square } from "lucide-react"
-import type { Kind } from "@/entities/practice/api"
+import type { Answer, Kind } from "@/entities/practice/api"
 import { isGap, marker, readGaps, readPairs } from "@/entities/practice/questions"
 import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
@@ -13,13 +13,18 @@ type Props = {
     kind: Kind
     content: Record<string, unknown>
     preview?: boolean
+    answer?: Answer
+    onAnswer?: (answer: Answer) => void
     activeGap?: number
     onGapFocus?: (i: number) => void
 }
 
-function GapText({ kind, content, preview, activeGap, onGapFocus }: Props) {
+function GapText({ kind, content, preview, activeGap, onGapFocus, answer, onAnswer }: Props) {
     const { t } = useTranslation()
     const gaps = readGaps(content)
+    function setGap(index: number, value: string) {
+        onAnswer?.({ gaps: gaps.map((_, i) => (i === index ? value : (answer?.gaps?.[i] ?? ""))) })
+    }
     return (
         <div
             className={cn(
@@ -30,7 +35,7 @@ function GapText({ kind, content, preview, activeGap, onGapFocus }: Props) {
             {String(content.text)
                 .split(marker)
                 .map((part, i) => {
-                    const row = gaps[i]
+                    const row = Array.isArray(content.gapOptions) ? (content.gapOptions[i] as string[]) : gaps[i]
                     const number = t("practice.gap") + " " + (i + 1)
                     const options = row?.filter((v) => v.trim()).sort((a, b) => a.localeCompare(b))
                     return (
@@ -47,13 +52,19 @@ function GapText({ kind, content, preview, activeGap, onGapFocus }: Props) {
                                             aria-label={number}
                                             onFocus={() => onGapFocus?.(i)}
                                             key={JSON.stringify(options)}
-                                            defaultValue=""
+                                            {...(onAnswer
+                                                ? {
+                                                      value: answer?.gaps?.[i] ?? "",
+                                                      onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+                                                          setGap(i, e.target.value),
+                                                  }
+                                                : { defaultValue: "" })}
                                             className={cn(
                                                 "h-9 max-w-full min-w-0 cursor-pointer appearance-none truncate rounded-lg border border-primary/40 bg-card pl-2.5 pr-8 font-medium text-accent-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
                                                 activeGap === i && "border-primary bg-accent",
                                             )}
                                         >
-                                            <option value="" disabled>
+                                            <option value="" disabled={!onAnswer}>
                                                 {t("practice.choose")}
                                             </option>
                                             {options.map((word, j) => (
@@ -69,6 +80,11 @@ function GapText({ kind, content, preview, activeGap, onGapFocus }: Props) {
                                         aria-label={number}
                                         onFocus={() => onGapFocus?.(i)}
                                         placeholder={number}
+                                        {...(onAnswer && {
+                                            value: answer?.gaps?.[i] ?? "",
+                                            onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+                                                setGap(i, e.target.value),
+                                        })}
                                         className={cn(
                                             "mx-1 inline-block h-9 w-32 max-w-[calc(100%-0.5rem)] align-middle",
                                             activeGap === i && "border-primary bg-accent",
@@ -82,12 +98,25 @@ function GapText({ kind, content, preview, activeGap, onGapFocus }: Props) {
     )
 }
 
-function Order({ options, preview }: { options: string[]; preview?: boolean }) {
+function move<T>(list: T[], i: number, step: number) {
+    const next = [...list]
+    next[i] = list[i + step]
+    next[i + step] = list[i]
+    return next
+}
+
+function Order({
+    options,
+    preview,
+    answer,
+    onAnswer,
+}: { options: string[] } & Pick<Props, "preview" | "answer" | "onAnswer">) {
     const { t } = useTranslation()
-    const [order, setOrder] = useState(() => options.map((_, i) => i).reverse())
+    const [trial, setTrial] = useState(() => options.map((_, i) => i).reverse())
+    const order = onAnswer ? (answer?.order ?? options) : preview ? trial.map((i) => options[i]) : options
     return (
         <ol className="space-y-2">
-            {(preview ? order.map((i) => options[i]) : options).map((value, i) => (
+            {order.map((value, i) => (
                 <li className="flex items-center gap-3 rounded-lg border px-3 py-2" key={i}>
                     <span className="num text-sm text-muted-foreground">{i + 1}.</span>
                     <span className="min-w-0 flex-1">{value}</span>
@@ -104,10 +133,8 @@ function Order({ options, preview }: { options: string[]; preview?: boolean }) {
                                         aria-label={t(step === 1 ? "practice.down" : "practice.up")}
                                         disabled={order[i + step] === undefined}
                                         onClick={() => {
-                                            const next = [...order]
-                                            next[i] = order[i + step]
-                                            next[i + step] = order[i]
-                                            setOrder(next)
+                                            if (onAnswer) onAnswer({ order: move(order, i, step) })
+                                            else setTrial(move(trial, i, step))
                                         }}
                                     >
                                         <Icon />
@@ -122,13 +149,25 @@ function Order({ options, preview }: { options: string[]; preview?: boolean }) {
     )
 }
 
-export function QuestionView({ kind, content, preview = false, activeGap, onGapFocus }: Props) {
+export function QuestionView({ kind, content, preview = false, activeGap, onGapFocus, answer, onAnswer }: Props) {
     const { t } = useTranslation()
-    const [selected, setSelected] = useState<number[]>([])
+    const [trial, setTrial] = useState<number[]>([])
+    const selected = onAnswer ? (answer?.selected ?? []) : trial
     const text = String(content.text ?? "")
     const options = Array.isArray(content.options) ? content.options.map(String) : []
     const correct = Array.isArray(content.correct) ? content.correct : []
-    const pairs = readPairs(content)
+    const pairs = Array.isArray(content.left) ? content.left.map((x) => [String(x), ""]) : readPairs(content)
+    const translations = Array.isArray(content.right)
+        ? content.right.map(String)
+        : pairs
+              .map((row) => row[1])
+              .filter(Boolean)
+              .sort()
+    function setSelected(indices: number[]) {
+        if (!onAnswer) setTrial(indices)
+        else if (kind === "RATING") onAnswer({ value: indices[0] })
+        else onAnswer({ selected: indices, labels: indices.map((i) => options[i]) })
+    }
     const single = kind === "SELECT_ONE"
     const Mark = single ? Circle : Square
     return (
@@ -137,6 +176,8 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                 <p className="text-muted-foreground">{t("practice.emptyPreview")}</p>
             ) : isGap(kind) ? (
                 <GapText
+                    answer={answer}
+                    onAnswer={onAnswer}
                     activeGap={activeGap}
                     onGapFocus={onGapFocus}
                     kind={kind}
@@ -198,7 +239,21 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                     })}
                 </ul>
             )}
-            {kind === "ORDERING" && <Order key={options.length} options={options} preview={preview} />}
+            {kind === "ORDERING" && (
+                <Order
+                    key={options.length}
+                    options={options}
+                    preview={preview}
+                    answer={answer}
+                    onAnswer={onAnswer}
+                />
+            )}
+            {kind === "ORDERING" && onAnswer && !answer?.order && (
+                <Button variant="outline" size="sm" onClick={() => onAnswer({ order: options })}>
+                    <Check />
+                    {t("attempt.keepOrder")}
+                </Button>
+            )}
             {kind === "MATCHING" && (
                 <div className="space-y-2">
                     {pairs.map(([left, right], i) => (
@@ -207,17 +262,29 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                                 {left || t("practice.left") + " " + (i + 1)}
                             </div>
                             {preview ? (
-                                <NativeSelect aria-label={t("practice.right") + " " + (i + 1)} defaultValue="">
-                                    <option disabled value="">
+                                <NativeSelect
+                                    aria-label={t("practice.right") + " " + (i + 1)}
+                                    {...(onAnswer
+                                        ? {
+                                              value: answer?.pairs?.[i]?.[1] ?? "",
+                                              onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+                                                  onAnswer({
+                                                      pairs: pairs.map(([word], index) => [
+                                                          word,
+                                                          index === i
+                                                              ? e.target.value
+                                                              : (answer?.pairs?.[index]?.[1] ?? ""),
+                                                      ]),
+                                                  }),
+                                          }
+                                        : { defaultValue: "" })}
+                                >
+                                    <option disabled={!onAnswer} value="">
                                         {t("practice.choose")}
                                     </option>
-                                    {pairs
-                                        .map((row) => row[1])
-                                        .filter(Boolean)
-                                        .sort()
-                                        .map((v, n) => (
-                                            <option key={n}>{v}</option>
-                                        ))}
+                                    {translations.map((v, n) => (
+                                        <option key={n}>{v}</option>
+                                    ))}
                                 </NativeSelect>
                             ) : (
                                 <div className="flex items-center rounded-lg bg-accent px-3 py-2 text-accent-foreground">
@@ -234,7 +301,13 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                         aria-label={t("practice." + kind)}
                         autoComplete="off"
                         placeholder={t("practice.enter")}
-                        type={kind === "NUMBER_INPUT" ? "number" : "text"}
+                        inputMode={kind === "NUMBER_INPUT" ? "decimal" : undefined}
+                        type={kind === "NUMBER_INPUT" && !onAnswer ? "number" : "text"}
+                        {...(onAnswer && {
+                            value: String(answer?.value ?? ""),
+                            onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+                                onAnswer({ value: e.target.value }),
+                        })}
                     />
                 ) : (
                     content.answer != null &&
@@ -248,9 +321,18 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                     )
                 ))}
             {preview && kind === "OPEN_ANSWER" && (
-                <Textarea aria-label={t("practice." + kind)} placeholder={t("practice.enter")} rows={4} />
+                <Textarea
+                    aria-label={t("practice." + kind)}
+                    placeholder={t("practice.enter")}
+                    rows={4}
+                    {...(onAnswer && {
+                        value: String(answer?.value ?? ""),
+                        onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                            onAnswer({ value: e.target.value }),
+                    })}
+                />
             )}
-            {preview && kind === "AUDIO_ANSWER" && (
+            {preview && !onAnswer && kind === "AUDIO_ANSWER" && (
                 <p className="flex items-center gap-3 rounded-lg border border-dashed bg-surface-2 p-4 text-muted-foreground">
                     <Mic className="size-5 shrink-0" />
                     {t("practice.audioPreview")}
@@ -263,9 +345,11 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                             type="button"
                             size="icon"
                             key={n}
-                            aria-pressed={selected.includes(n)}
+                            aria-pressed={onAnswer ? answer?.value === n : selected.includes(n)}
                             className="w-full"
-                            variant={selected.includes(n) ? "default" : "outline"}
+                            variant={
+                                (onAnswer ? answer?.value === n : selected.includes(n)) ? "default" : "outline"
+                            }
                             onClick={() => setSelected([n])}
                         >
                             {n}

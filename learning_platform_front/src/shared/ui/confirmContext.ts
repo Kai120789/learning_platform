@@ -5,7 +5,7 @@ export type ConfirmOptions = {
     description?: ReactNode
     confirmText: string
     cancelText?: string
-    tone?: "danger" | "default"
+    tone?: "danger" | "danger-outline" | "default"
 }
 
 export type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>
