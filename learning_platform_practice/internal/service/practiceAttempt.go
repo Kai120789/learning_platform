@@ -22,6 +22,9 @@ type PracticeAttemptStorage interface {
 	SavePracticeAnswers(practiceID, studentID, practiceAttemptID, revision int64, answers []dto.PracticeAnswerData) (int64, error)
 	SubmitPracticeAttempt(practiceID, studentID, practiceAttemptID, revision int64) (bool, error)
 	GetMyPracticeAttempts(practiceID, studentID int64) ([]dto.PracticeAttempt, error)
+	GetPendingPracticeAttempts(tutorID int64) ([]dto.PendingPracticeAttempt, error)
+	GetPracticeAttempts(practiceID, tutorID int64) ([]dto.PracticeAttempt, error)
+	GetPracticeAttemptByID(practiceID, tutorID, practiceAttemptID int64) (*dto.PracticeAttempt, error)
 }
 
 type PracticeAttemptBaseService interface {
@@ -179,6 +182,37 @@ func (pat *PracticeAttemptService) GetPracticeAttemptResultByID(
 	}
 
 	return practice, attempt, nil
+}
+
+func (pat *PracticeAttemptService) GetPendingPracticeAttempts(tutorID int64) ([]dto.PendingPracticeAttempt, error) {
+	practiceAttempts, err := pat.practiceAttemptStorage.GetPendingPracticeAttempts(tutorID)
+	if err != nil {
+		return nil, err
+	}
+
+	return practiceAttempts, nil
+}
+
+func (pat *PracticeAttemptService) GetPracticeAttempts(
+	practiceID, tutorID int64,
+) ([]dto.PracticeAttempt, error) {
+	practiceAttempts, err := pat.practiceAttemptStorage.GetPracticeAttempts(practiceID, tutorID)
+	if err != nil {
+		return nil, err
+	}
+
+	return practiceAttempts, nil
+}
+
+func (pat *PracticeAttemptService) GetPracticeAttemptByID(
+	practiceID, tutorID, practiceAttemptID int64,
+) (*dto.PracticeAttempt, error) {
+	practiceAttempt, err := pat.practiceAttemptStorage.GetPracticeAttemptByID(practiceID, tutorID, practiceAttemptID)
+	if err != nil {
+		return nil, err
+	}
+
+	return practiceAttempt, nil
 }
 
 func (pat *PracticeAttemptService) getPracticeWithAttempt(

@@ -429,3 +429,178 @@ func (pat *PracticeAttemptStorage) GetPracticeAttempt(
 
 	return &attempt, tutorID, nil
 }
+
+func (pat *PracticeAttemptStorage) GetPendingPracticeAttempts(tutorID int64) ([]dto.PendingPracticeAttempt, error) {
+	var resAttempts []dto.PendingPracticeAttempt
+	query := `
+		SELECT
+			pa.id,
+			p.id,
+			p.title,
+			pu.user_id,
+			pa.attempt_number,
+			pa.submitted_at
+		FROM practice_attempts AS pa
+		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
+		JOIN practices AS p ON p.id = pu.practice_id
+		WHERE p.tutor_id = $1 AND p.deleted_at IS NULL AND pa.status = 'SUBMITTED'
+		ORDER BY pa.submitted_at, pa.id
+	`
+
+	rows, err := pat.conn.Query(context.Background(), query, tutorID)
+	if err != nil {
+		return nil, fmt.Errorf("get pending practice attempts: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var oneAttempt dto.PendingPracticeAttempt
+		err = rows.Scan(
+			&oneAttempt.PracticeAttemptID,
+			&oneAttempt.PracticeID,
+			&oneAttempt.PracticeTitle,
+			&oneAttempt.StudentID,
+			&oneAttempt.AttemptNumber,
+			&oneAttempt.SubmittedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("scan one pending practice attempt: %w", err)
+		}
+
+		resAttempts = append(resAttempts, oneAttempt)
+	}
+
+	return resAttempts, nil
+}
+
+func (pat *PracticeAttemptStorage) GetPracticeAttempts(
+	practiceID, tutorID int64,
+) ([]dto.PracticeAttempt, error) {
+	var resAttempts []dto.PracticeAttempt
+	query := `
+		SELECT
+			pa.id,
+			pa.practice_user_id,
+			pu.user_id,
+			pa.status,
+			pa.attempt_number,
+			pa.started_at,
+			CASE WHEN pa.status = 'IN_PROGRESS'
+				THEN LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time))
+				ELSE pa.expires_at
+			END,
+			pa.submitted_at,
+			pa.checked_at,
+			pa.revision,
+			pa.score,
+			pa.comment
+		FROM practice_attempts AS pa
+		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
+		JOIN practices AS p ON p.id = pu.practice_id
+		WHERE p.id = $1 AND p.tutor_id = $2 AND p.deleted_at IS NULL
+		ORDER BY pa.started_at DESC, pa.id DESC
+	`
+
+	rows, err := pat.conn.Query(context.Background(), query, practiceID, tutorID)
+	if err != nil {
+		return nil, fmt.Errorf("get practice attempts: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var oneAttempt dto.PracticeAttempt
+		err = rows.Scan(
+			&oneAttempt.ID,
+			&oneAttempt.PracticeUserID,
+			&oneAttempt.StudentID,
+			&oneAttempt.Status,
+			&oneAttempt.AttemptNumber,
+			&oneAttempt.StartedAt,
+			&oneAttempt.ExpiresAt,
+			&oneAttempt.SubmittedAt,
+			&oneAttempt.CheckedAt,
+			&oneAttempt.Revision,
+			&oneAttempt.Score,
+			&oneAttempt.Comment,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("scan one practice attempt: %w", err)
+		}
+
+		resAttempts = append(resAttempts, oneAttempt)
+	}
+
+	return resAttempts, nil
+}
+
+func (pat *PracticeAttemptStorage) GetPracticeAttemptByID(
+	practiceID, tutorID, practiceAttemptID int64,
+) (*dto.PracticeAttempt, error) {
+	var attempt dto.PracticeAttempt
+	query := `
+		SELECT
+			pa.id,
+			pa.practice_user_id,
+			pu.user_id,
+			pa.status,
+			pa.attempt_number,
+			pa.questions_order,
+			pa.started_at,
+			CASE WHEN pa.status = 'IN_PROGRESS'
+				THEN LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time))
+				ELSE pa.expires_at
+			END,
+			pa.submitted_at,
+			pa.checked_at,
+			pa.revision,
+			pa.score,
+			pa.comment,
+			(
+				SELECT jsonb_agg(jsonb_build_object(
+					'id', a.id,
+					'practice_item_id', a.practice_item_id,
+					'practice_attempt_id', a.practice_attempt_id,
+					'answer', a.answer,
+					'score', a.score,
+					'review_comment', a.review_comment,
+					'practice_attempt_answer_medias', (
+						SELECT jsonb_agg(jsonb_build_object(
+							'id', m.id,
+							'practice_attempt_answer_id', m.practice_attempt_answer_id,
+							'media_object_id', m.media_object_id
+						) ORDER BY m.id)
+						FROM practice_attempt_answer_medias AS m
+						WHERE m.practice_attempt_answer_id = a.id
+					)
+				) ORDER BY array_position(pa.questions_order, a.practice_item_id))
+				FROM practice_attempt_answers AS a
+				WHERE a.practice_attempt_id = pa.id
+			)
+		FROM practice_attempts AS pa
+		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
+		JOIN practices AS p ON p.id = pu.practice_id
+		WHERE p.id = $1 AND p.tutor_id = $2 AND pa.id = $3 AND p.deleted_at IS NULL
+	`
+
+	err := pat.conn.QueryRow(context.Background(), query, practiceID, tutorID, practiceAttemptID).Scan(
+		&attempt.ID,
+		&attempt.PracticeUserID,
+		&attempt.StudentID,
+		&attempt.Status,
+		&attempt.AttemptNumber,
+		&attempt.QuestionsOrder,
+		&attempt.StartedAt,
+		&attempt.ExpiresAt,
+		&attempt.SubmittedAt,
+		&attempt.CheckedAt,
+		&attempt.Revision,
+		&attempt.Score,
+		&attempt.Comment,
+		&attempt.PracticeAttemptAnswers,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("get practice attempt by id: %w", err)
+	}
+
+	return &attempt, nil
+}

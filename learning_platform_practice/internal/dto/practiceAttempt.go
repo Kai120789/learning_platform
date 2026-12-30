@@ -23,6 +23,15 @@ type PracticeAttempt struct {
 	StudentID              *int64                     `json:"student_id"`
 }
 
+type PendingPracticeAttempt struct {
+	PracticeAttemptID int64      `json:"practice_attempt_id"`
+	PracticeID        int64      `json:"practice_id"`
+	PracticeTitle     string     `json:"practice_title"`
+	StudentID         int64      `json:"student_id"`
+	AttemptNumber     int64      `json:"attempt_number"`
+	SubmittedAt       *time.Time `json:"submitted_at"`
+}
+
 type PracticeAttemptAnswer struct {
 	ID                          int64                        `json:"id"`
 	PracticeItemID              int64                        `json:"practice_item_id"`

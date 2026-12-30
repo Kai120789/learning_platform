@@ -17,6 +17,9 @@ type PracticeAttemptService interface {
 	SubmitPracticeAttempt(practiceID, studentID, practiceAttemptID, revision int64) (*dto.PracticeAttempt, error)
 	GetMyPracticeAttempts(practiceID, studentID int64) ([]dto.PracticeAttempt, error)
 	GetPracticeAttemptResultByID(practiceID, studentID, practiceAttemptID int64) (*dto.Practice, *dto.PracticeAttempt, error)
+	GetPendingPracticeAttempts(tutorID int64) ([]dto.PendingPracticeAttempt, error)
+	GetPracticeAttempts(practiceID, tutorID int64) ([]dto.PracticeAttempt, error)
+	GetPracticeAttemptByID(practiceID, tutorID, practiceAttemptID int64) (*dto.PracticeAttempt, error)
 }
 
 func (p *PracticeGRPCServer) StartPracticeAttempt(
@@ -222,6 +225,97 @@ func (p *PracticeGRPCServer) GetPracticeAttemptResultById(
 	return &practiceGRPC.GetPracticeAttemptResultByIdResponse{
 		Practice: resPractice,
 		Attempt:  resAttempt,
+	}, nil
+}
+
+func (p *PracticeGRPCServer) GetPendingPracticeAttempts(
+	ctx context.Context,
+	in *practiceGRPC.GetPendingPracticeAttemptsRequest,
+) (*practiceGRPC.GetPendingPracticeAttemptsResponse, error) {
+	practiceAttempts, err := p.PracticeAttemptService.GetPendingPracticeAttempts(in.GetTutorId())
+	if err != nil {
+		p.logger.Error("failed to get pending practice attempts",
+			zap.Int64("tutorID", in.GetTutorId()),
+			zap.Error(err),
+		)
+		return nil, status.Error(codes.Internal, "failed to get pending practice attempts")
+	}
+
+	var resPracticeAttempts []*practiceGRPC.PendingPracticeAttempt
+	for _, oneAttempt := range practiceAttempts {
+		resPracticeAttempts = append(resPracticeAttempts, &practiceGRPC.PendingPracticeAttempt{
+			PracticeAttemptId: oneAttempt.PracticeAttemptID,
+			PracticeId:        oneAttempt.PracticeID,
+			PracticeTitle:     oneAttempt.PracticeTitle,
+			StudentId:         oneAttempt.StudentID,
+			AttemptNumber:     oneAttempt.AttemptNumber,
+			SubmittedAt:       utils.TimeToProto(oneAttempt.SubmittedAt),
+		})
+	}
+
+	return &practiceGRPC.GetPendingPracticeAttemptsResponse{
+		Attempts: resPracticeAttempts,
+	}, nil
+}
+
+func (p *PracticeGRPCServer) GetPracticeAttempts(
+	ctx context.Context,
+	in *practiceGRPC.GetPracticeAttemptsRequest,
+) (*practiceGRPC.GetPracticeAttemptsResponse, error) {
+	practiceAttempts, err := p.PracticeAttemptService.GetPracticeAttempts(
+		in.GetPracticeId(),
+		in.GetTutorId(),
+	)
+	if err != nil {
+		p.logger.Error("failed to get practice attempts",
+			zap.Int64("practiceID", in.GetPracticeId()),
+			zap.Int64("tutorID", in.GetTutorId()),
+			zap.Error(err),
+		)
+		return nil, status.Error(codes.Internal, "failed to get practice attempts")
+	}
+
+	var resPracticeAttempts []*practiceGRPC.OnePracticeAttempt
+	for _, oneAttempt := range practiceAttempts {
+		oneResAttempt, err := p.practiceAttemptDtoToProto(oneAttempt)
+		if err != nil {
+			return nil, err
+		}
+
+		resPracticeAttempts = append(resPracticeAttempts, oneResAttempt)
+	}
+
+	return &practiceGRPC.GetPracticeAttemptsResponse{
+		Attempts: resPracticeAttempts,
+	}, nil
+}
+
+func (p *PracticeGRPCServer) GetPracticeAttemptById(
+	ctx context.Context,
+	in *practiceGRPC.GetPracticeAttemptByIdRequest,
+) (*practiceGRPC.GetPracticeAttemptByIdResponse, error) {
+	practiceAttempt, err := p.PracticeAttemptService.GetPracticeAttemptByID(
+		in.GetPracticeId(),
+		in.GetTutorId(),
+		in.GetPracticeAttemptId(),
+	)
+	if err != nil {
+		p.logger.Error("failed to get practice attempt by id",
+			zap.Int64("practiceID", in.GetPracticeId()),
+			zap.Int64("tutorID", in.GetTutorId()),
+			zap.Int64("practiceAttemptID", in.GetPracticeAttemptId()),
+			zap.Error(err),
+		)
+		return nil, status.Error(codes.Internal, "failed to get practice attempt by id")
+	}
+
+	resAttempt, err := p.practiceAttemptDtoToProto(*practiceAttempt)
+	if err != nil {
+		return nil, err
+	}
+
+	return &practiceGRPC.GetPracticeAttemptByIdResponse{
+		Attempt: resAttempt,
 	}, nil
 }
 
