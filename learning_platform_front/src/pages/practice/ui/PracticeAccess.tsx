@@ -100,7 +100,7 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                 title: t("access.revokeTitle", { n: selected.length }),
                 description: t("access.revokeHint"),
                 confirmText: t("access.revoke"),
-                tone: "danger-outline",
+                tone: "danger",
             }))
         )
             return
@@ -141,8 +141,8 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                 if (!v && !busy) close()
             }}
         >
-            <DialogContent className="max-h-[90dvh] flex flex-col gap-4 overflow-hidden p-4 sm:max-w-[620px] sm:p-6">
-                <DialogHeader className="min-w-0 pr-6 text-left">
+            <DialogContent className="max-h-[90dvh] flex flex-col gap-4 overflow-hidden sm:max-w-[620px]">
+                <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription className="truncate">
                         {edit ? name(edit.student.student_id) : row.title}
@@ -379,8 +379,7 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                                         {t("access.selected", { n: selected.length })}
                                     </Button>
                                     <Button
-                                        variant="outline"
-                                        className="text-destructive"
+                                        variant="destructive"
                                         disabled={busy}
                                         onClick={apply}
                                     >

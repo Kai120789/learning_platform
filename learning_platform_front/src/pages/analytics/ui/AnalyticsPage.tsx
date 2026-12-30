@@ -59,8 +59,8 @@ export default function AnalyticsPage() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Stat tone="brand" label={t("interface.analytics.monthlyIncome")} value={t("interface.analytics.k", { v1: (analytics.revenue / 1000).toLocaleString(getIntlLocale(), { maximumFractionDigits: 1 }) })} delta={analytics.revenueDelta} icon={<Wallet />} />
                 <Stat label={t("interface.analytics.hoursOverEightWeeks")} value={analytics.hours.reduce((a, b) => a + b, 0).toLocaleString(getIntlLocale())} icon={<Clock3 />} />
-                <Stat label={t("interface.analytics.averageGrade")} value={analytics.avgScore.toLocaleString(getIntlLocale())} hint={t("interface.analytics.onAssignments")} icon={<Star />} />
-                <Stat label={t("interface.analytics.submitOnTime")} value={`${Math.round(analytics.homeworkOnTime * 100)}%`} icon={<ClipboardCheck />} />
+                <Stat label={t("interface.analytics.averageGrade")} value={analytics.avgScore.toLocaleString(getIntlLocale())} hint={t("interface.analytics.onPractices")} icon={<Star />} />
+                <Stat label={t("interface.analytics.submitOnTime")} value={`${Math.round(analytics.practiceOnTime * 100)}%`} icon={<ClipboardCheck />} />
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">

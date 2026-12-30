@@ -21,11 +21,10 @@ import {
     Trash2,
     ClipboardList,
 } from "lucide-react"
+import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
 import { useCanEdit } from "@/entities/user"
 import {
-    detailLink,
     detailPath,
-    listLink,
     mediaIDs,
     practiceApi,
     type Access,
@@ -51,12 +50,12 @@ import {
     DropdownMenuSeparator,
 } from "@/shared/ui/DropdownMenu"
 import { StudentPractice } from "./StudentPractice"
-import { CreateHomeworkDialog } from "./CreateHomeworkDialog"
+import { CreatePracticeDialog } from "./CreatePracticeDialog"
 import { PracticeOptions } from "./PracticeOptions"
 import { ItemEditor } from "./ItemEditor"
 
-export default function HomeworkDetailPage() {
-    const id = Number(useParams().homeworkId)
+export default function PracticeDetailPage() {
+    const id = Number(useParams().practiceId)
     const [params] = useSearchParams()
     const template = params.has("template")
     const canEdit = useCanEdit()
@@ -106,7 +105,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
         }
     }, [row])
     const back = (
-        <Link className="text-sm text-accent-foreground" to={listLink(template)}>
+        <Link className="text-sm text-accent-foreground" to={getRoutePractice(template)}>
             {t("practice.back")}
         </Link>
     )
@@ -149,7 +148,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
             return
         await run(async () => {
             await practiceApi.remove(item ? path + "/item/" + item.id : path)
-            if (!item) navigate(listLink(template), { replace: true })
+            if (!item) navigate(getRoutePractice(template), { replace: true })
         }, Boolean(item))
     }
     function copy(convert = false) {
@@ -158,7 +157,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 path,
                 !convert ? "duplicate" : template ? "create-practice" : "save-as-template",
             )
-            navigate(detailLink(convert ? !template : template, copy.id))
+            navigate(getRoutePracticeDetail(copy.id, convert ? !template : template))
         }, false)
     }
     function move(i: number, to: number) {
@@ -183,8 +182,8 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 }
                 breadcrumbs={[
                     {
-                        label: t(template ? "practice.templates" : "interface.navigation.assignments"),
-                        to: listLink(template),
+                        label: t(template ? "practice.templates" : "practice.practices"),
+                        to: getRoutePractice(template),
                     },
                     { label: row.title },
                 ]}
@@ -456,7 +455,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 )}
             </div>
             {dialog === "title" ? (
-                <CreateHomeworkDialog
+                <CreatePracticeDialog
                     heading={t("practice.edit")}
                     initial={row}
                     close={() => setDialog(null)}

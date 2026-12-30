@@ -1,4 +1,4 @@
-import { HomeworkList } from "./HomeworkList"
+import { PracticeList } from "./PracticeList"
 import { subjectLabel } from "@/entities/subject/lib/subjectLabel"
 import { getDateLocale } from "@/shared/lib/dateLocale"
 import { useTranslation } from "react-i18next"
@@ -6,6 +6,7 @@ import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { addDays, format, formatDistanceToNowStrict, isSameDay, isToday, startOfDay, startOfWeek } from "date-fns"
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react"
+import { getRoutePractice } from "@/app/router/routePaths"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { getLessonEnd, getLessonPhase, getLessonStart, LessonStatusBadge, type LessonData } from "@/entities/lesson"
 import { getUserFullData } from "@/entities/user"
@@ -198,10 +199,10 @@ export function TutorHome() {
 
                     <section>
                         <header className="flex items-center justify-between">
-                            <h2 className="text-lg font-semibold">{t("interface.navigation.assignments")}</h2>
-                            <Link to="/homework" className="text-sm font-medium text-primary underline-offset-4 hover:underline">{t("interface.home.tutor.seeAll")}</Link>
+                            <h2 className="text-lg font-semibold">{t("practice.practices")}</h2>
+                            <Link to={getRoutePractice()} className="text-sm font-medium text-primary underline-offset-4 hover:underline">{t("interface.home.tutor.seeAll")}</Link>
                         </header>
-                        <HomeworkList mode="tutor" />
+                        <PracticeList mode="tutor" />
                     </section>
                 </aside>
             </div>

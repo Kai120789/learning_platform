@@ -119,9 +119,9 @@ export function TutorAddStudentsDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={closeModal}>
-            <DialogContent className="sm:max-w-lg p-5">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle className="text-left text-base">
+                    <DialogTitle>
                         {t("tutors.addStudents")}
                     </DialogTitle>
                 </DialogHeader>

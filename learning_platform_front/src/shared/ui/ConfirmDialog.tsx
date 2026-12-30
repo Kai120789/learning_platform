@@ -33,28 +33,21 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         <ConfirmContext.Provider value={confirm}>
             {children}
             <Dialog open={options !== null} onOpenChange={(open) => { if (!open) close(false) }}>
-                <DialogContent className="p-5 sm:max-w-md" role="alertdialog">
+                <DialogContent className="sm:max-w-md" role="alertdialog">
                     {options && (
                         <>
                             <DialogHeader>
-                                <DialogTitle className="pr-8 text-left text-base leading-snug">{options.title}</DialogTitle>
-                                {options.description && (
-                                    <DialogDescription className="text-left">{options.description}</DialogDescription>
-                                )}
+                                <DialogTitle>{options.title}</DialogTitle>
                             </DialogHeader>
-                            <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                            {options.description && (
+                                <DialogDescription>{options.description}</DialogDescription>
+                            )}
+                            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                                 <Button variant="outline" autoFocus onClick={() => close(false)}>
                                     {options.cancelText ?? t("v2.common.cancel")}
                                 </Button>
                                 <Button
-                                    variant={options.tone === "danger-outline" ? "outline" : "default"}
-                                    className={
-                                        options.tone === "danger-outline"
-                                            ? "text-destructive"
-                                            : options.tone === "danger"
-                                              ? "bg-destructive text-white hover:bg-destructive/90"
-                                              : undefined
-                                    }
+                                    variant={options.tone === "danger" ? "destructive" : "default"}
                                     onClick={() => close(true)}
                                 >
                                     {options.confirmText}

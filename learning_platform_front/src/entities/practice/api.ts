@@ -102,8 +102,6 @@ export type Session = { practice: Practice; attempt: Attempt }
 const base = import.meta.env.VITE_SERVER_ENDPOINT + "/api/practice"
 export const listPath = (template: boolean) => (template ? "/template" : "/tutor")
 export const detailPath = (template: boolean, id: number) => (template ? "/template/" : "/") + id
-export const detailLink = (template: boolean, id: number) => "/homework/" + id + (template ? "?template=1" : "")
-export const listLink = (template: boolean) => (template ? "/homework?template=1" : "/homework")
 export const practiceApi = {
     async read<T>(path: string, signal: AbortSignal) {
         return (await $api.get<T>(base + path, { signal })).data

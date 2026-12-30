@@ -13,8 +13,9 @@ import {
     LayoutGrid,
     ChevronRight,
 } from "lucide-react"
+import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
 import { useCanEdit } from "@/entities/user"
-import { detailLink, listLink, listPath, practiceApi, type Practice, type Preview } from "@/entities/practice/api"
+import { listPath, practiceApi, type Practice, type Preview } from "@/entities/practice/api"
 import { usePractice } from "@/entities/practice/usePractice"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
@@ -26,7 +27,7 @@ import { ListSkeleton } from "@/shared/ui/States"
 import { Checkbox } from "@/shared/ui/Checkbox"
 import { CardGridSkeleton, EmptyState, ErrorState } from "@/shared/ui/States"
 import { useConfirm } from "@/shared/ui/confirmContext"
-import { CreateHomeworkDialog } from "./CreateHomeworkDialog"
+import { CreatePracticeDialog } from "./CreatePracticeDialog"
 
 function canAttempt(row: Preview) {
     if (!row.items_count) return false
@@ -40,7 +41,7 @@ function canAttempt(row: Preview) {
     )
 }
 
-export default function HomeworkPage() {
+export default function PracticePage() {
     const canEdit = useCanEdit()
     const [params] = useSearchParams()
     const template = canEdit && params.has("template")
@@ -103,7 +104,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
     return (
         <PageContainer>
             <PageHeader
-                title={t("interface.navigation.assignments")}
+                title={t("practice.practices")}
                 description={t(
                     template
                         ? "practice.templateIntro"
@@ -246,7 +247,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                         ) : canEdit && !template ? (
                             <Link
                                 className="text-sm font-medium text-accent-foreground hover:underline"
-                                to={listLink(true)}
+                                to={getRoutePractice(true)}
                             >
                                 {t("practice.browseTemplates")}
                             </Link>
@@ -299,7 +300,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                                     />
                                 )}
                                 <Link
-                                    to={detailLink(template, id)}
+                                    to={getRoutePracticeDetail(id, template)}
                                     className={cn(
                                         "grid h-full min-w-0 items-center rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                         grid
@@ -386,12 +387,12 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                 </ul>
             )}
             {creating && (
-                <CreateHomeworkDialog
+                <CreatePracticeDialog
                     heading={heading}
                     close={() => setCreating(false)}
                     save={async (data) => {
                         const row = await practiceApi.create(template, data)
-                        navigate(detailLink(template, row.id))
+                        navigate(getRoutePracticeDetail(row.id, template))
                     }}
                 />
             )}

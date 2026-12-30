@@ -3,7 +3,7 @@ import { getRouteBoard } from "@/app/router/routePaths"
 import { createBoard, deleteBoard, getBoardLimit, getBoards, getBoardsLoading, getTutorBoardLimit, getTutorBoards, updateBoard, type Board } from "@/entities/board"
 import { notificationActions } from "@/features/notifications"
 import { Button } from "@/shared/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -15,7 +15,6 @@ import { Field, FieldLabel } from "@/shared/ui/Field"
 import { Input } from "@/shared/ui/Input"
 import { PageContainer } from "@/shared/ui/PageHeader"
 import { useDocumentTitle } from "@/shared/lib/useDocumentTitle"
-import { Separator } from "@/shared/ui/Separator"
 import { MoreHorizontal, Pen, Plus, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -180,9 +179,9 @@ export default function BoardsPage() {
             )}
 
             <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open) setDialog(null) }}>
-                <DialogContent className="p-5 sm:max-w-md">
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="pr-10 text-left text-base">
+                        <DialogTitle>
                             {dialog?.mode === "rename"
                                 ? t("boards.renameTitle")
                                 : dialog?.mode === "delete"
@@ -190,12 +189,11 @@ export default function BoardsPage() {
                                     : t("boards.createTitle")}
                         </DialogTitle>
                     </DialogHeader>
-                    <Separator className="my-1" />
                     {dialog?.mode === "delete" ? (
                         <div className="space-y-4">
-                            <p className="text-sm text-muted-foreground">
+                            <DialogDescription>
                                 {t("boards.deleteText", { title: dialog.board.title })}
-                            </p>
+                            </DialogDescription>
                             <div className="flex justify-end gap-2">
                                 <Button type="button" variant="outline" onClick={() => setDialog(null)}>
                                     {t("common.cancel")}

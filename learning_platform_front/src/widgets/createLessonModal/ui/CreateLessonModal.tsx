@@ -13,9 +13,9 @@ export function CreateLessonModal({ isOpen, setIsOpen, defaultStartTime = null, 
     const { t } = useTranslation()
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-h-[92svh] overflow-x-hidden overflow-y-auto p-5 sm:max-w-2xl">
+            <DialogContent className="max-h-[92svh] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
                 <DialogHeader>
-                    <DialogTitle className="pr-10 text-left text-lg">{t("v2.lessonForm.createTitle")}</DialogTitle>
+                    <DialogTitle>{t("v2.lessonForm.createTitle")}</DialogTitle>
                 </DialogHeader>
                 {isOpen && (
                     <LessonForm

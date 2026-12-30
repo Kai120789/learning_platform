@@ -13,9 +13,9 @@ export function EditLessonModal({ isOpen, setIsOpen, lesson }: EditLessonModalPr
     const { t } = useTranslation()
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="max-h-[92svh] overflow-x-hidden overflow-y-auto p-5 sm:max-w-2xl">
+            <DialogContent className="max-h-[92svh] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
                 <DialogHeader>
-                    <DialogTitle className="pr-10 text-left text-lg">{t("editLesson.title")}</DialogTitle>
+                    <DialogTitle>{t("editLesson.title")}</DialogTitle>
                 </DialogHeader>
                 {isOpen && lesson && (
                     <LessonForm

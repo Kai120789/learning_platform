@@ -59,9 +59,9 @@ export function MoveToDialog({ open, onOpenChange, itemsLabel, currentFolderId, 
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="p-5 sm:max-w-md">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="pr-8 text-left text-lg">{t("v2.materials.moveTo")}</DialogTitle>
+                    <DialogTitle>{t("v2.materials.moveTo")}</DialogTitle>
                     <DialogDescription className="text-left">{itemsLabel}</DialogDescription>
                 </DialogHeader>
 

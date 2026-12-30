@@ -27,7 +27,7 @@ function ProductPreview() {
                 </div>
                 <div className="grid grid-cols-[1.3fr_1fr] gap-3">
                     <div className="rounded-xl border border-border bg-card p-4 shadow-soft">
-                        <p className="eyebrow mb-2">{t("interface.welcome.homework")}</p>
+                        <p className="eyebrow mb-2">{t("practice.practice")}</p>
                         <p className="font-medium leading-snug">{t("interface.welcome.basicStateExamPracticeTestVersion")}</p>
                         <div className="mt-3 flex items-center gap-2"><SubjectTag id={1} title={t("interface.welcome.mathematics")} size="sm" /><span className="text-xs font-medium text-[var(--status-warn-fg)]">{t("interface.welcome.dueTomorrow")}</span></div>
                     </div>
@@ -81,7 +81,7 @@ export default function WelcomePage() {
                         <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-border bg-border md:grid-cols-3">
                             {[
                                 { icon: CalendarCheck2, n: "01", title: t("interface.welcome.lesson"), text: t("interface.welcome.seeTheTimeParticipantsCallLink") },
-                                { icon: ClipboardCheck, n: "02", title: t("interface.welcome.homework2"), text: t("interface.welcome.setADeadlineAndAddFiles") },
+                                { icon: ClipboardCheck, n: "02", title: t("practice.practice"), text: t("interface.welcome.setADeadlineAndAddFiles") },
                                 { icon: BookOpen, n: "03", title: t("interface.welcome.materials"), text: t("interface.welcome.keepNotesRecordingsAndPracticeTests") },
                             ].map((item) => (
                                 <div key={item.n} className="bg-card p-8">
@@ -102,7 +102,7 @@ export default function WelcomePage() {
                         <p className="eyebrow">{t("interface.welcome.forStudents")}</p>
                         <h2 className="mt-2 font-display text-2xl font-semibold">{t("interface.welcome.knowWhatToDoToday")}</h2>
                         <ul className="mt-6 space-y-3">
-                            {[t("interface.welcome.yourNextLessonAndAJoin"), t("interface.welcome.homeworkDeadlinesAndGrades"), t("interface.welcome.progressBySubjectBeforeTheExam"), t("interface.welcome.findTutorsBySubjectAndCity")].map((item) => (
+                            {[t("interface.welcome.yourNextLessonAndAJoin"), t("interface.welcome.practiceDeadlinesAndGrades"), t("interface.welcome.progressBySubjectBeforeTheExam"), t("interface.welcome.findTutorsBySubjectAndCity")].map((item) => (
                                 <li key={item} className="flex gap-3"><Check className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />{item}</li>
                             ))}
                         </ul>

@@ -1,11 +1,12 @@
 import { getUserRole } from "@/entities/user"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { UserRoleEnum } from "@/shared/enums/user"
-import { Navigate, Route, Routes, type RouteProps } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams, type RouteProps } from 'react-router-dom'
 import { Suspense, type JSX } from 'react'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import { routeConfig } from './routeConfig'
+import { getRoutePractice, getRoutePracticeDetail } from './routePaths'
 import { AuthProvider } from '@/app/providers'
 import { NotificationList } from '@/features/notifications'
 import { InlineLoader } from '@/shared/ui/States'
@@ -15,6 +16,14 @@ export type AppRoutesProps = RouteProps & {
     authOnly?: boolean
     adminOnly?: boolean
     layout: JSX.Element
+}
+
+function LegacyPracticeRedirect() {
+    const { practiceId } = useParams()
+    const { search, hash } = useLocation()
+    const pathname = practiceId ? getRoutePracticeDetail(practiceId) : getRoutePractice()
+
+    return <Navigate replace to={{ pathname, search, hash }} />
 }
 
 export function AppRouter() {
@@ -55,6 +64,7 @@ export function AppRouter() {
                 closeButton
             />
             <Routes>
+                <Route path="/homework/:practiceId?" element={<LegacyPracticeRedirect />} />
                 {Object.values(routeConfig).map((item) => render(item))}
             </Routes>
         </>

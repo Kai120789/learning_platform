@@ -16,7 +16,7 @@ export function getSampleAnalytics(t: TFunction) {
         revenue: 148_600,
         revenueDelta: 0.12,
         avgScore: 74,
-        homeworkOnTime: 0.81,
+        practiceOnTime: 0.81,
         topStudents: [
             { name: t("interface.preview.mariaKozlova"), group: t("interface.preview.oneOnOne"), score: 84, attendance: 1 },
             { name: t("interface.preview.glebZaytsev"), group: t("interface.preview.smallGroup80"), score: 78, attendance: 0.96 },

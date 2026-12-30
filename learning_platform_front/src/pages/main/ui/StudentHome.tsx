@@ -1,4 +1,4 @@
-import { HomeworkList } from "./HomeworkList"
+import { PracticeList } from "./PracticeList"
 import { getDateLocale } from "@/shared/lib/dateLocale"
 import { useTranslation } from "react-i18next"
 import { fetchTutorProfile } from "@/entities/tutor/api/getOneTutor"
@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { addDays, format, isSameDay, isToday, startOfDay, startOfWeek } from "date-fns"
 import { CalendarCheck2, ChevronLeft, ChevronRight, Clock3 } from "lucide-react"
+import { getRoutePractice } from "@/app/router/routePaths"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { getLessonEnd, getLessonPhase, getLessonStart } from "@/entities/lesson"
 import { getUserFullData, formatPersonName, type Person } from "@/entities/user"
@@ -169,10 +170,10 @@ export function StudentHome() {
                 <aside className="space-y-6">
                     <section className="rounded-xl border border-border bg-card p-5">
                         <header className="flex items-center justify-between">
-                            <h2 className="text-[15px] font-semibold">{t("interface.home.student.homework")}</h2>
-                            <Link to="/homework" className="text-sm font-medium text-primary hover:underline">{t("interface.home.student.seeAll")}</Link>
+                            <h2 className="text-[15px] font-semibold">{t("practice.practices")}</h2>
+                            <Link to={getRoutePractice()} className="text-sm font-medium text-primary hover:underline">{t("interface.home.student.seeAll")}</Link>
                         </header>
-                        <HomeworkList mode="student" />
+                        <PracticeList mode="student" />
                     </section>
 
                     <section className="rounded-xl border border-border bg-card p-5">

@@ -24,7 +24,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
                 <ul className="relative space-y-5">
                     {[
                         { icon: CalendarCheck2, title: t("interface.auth.shell.joinALessonInOneClick"), text: t("interface.auth.shell.theCallWhiteboardAndMaterialsAre") },
-                        { icon: ClipboardCheck, title: t("interface.auth.shell.homeworkInOnePlace"), text: t("interface.auth.shell.submitPhotosAndGetFeedbackAnd") },
+                        { icon: ClipboardCheck, title: t("interface.auth.shell.practicesInOnePlace"), text: t("interface.auth.shell.submitPhotosAndGetFeedbackAnd") },
                         { icon: PenLine, title: t("interface.auth.shell.sharedWhiteboard"), text: t("interface.auth.shell.drawAndSolveProblemsTogetherDuring") },
                     ].map((item) => (
                         <li key={item.title} className="flex gap-4">

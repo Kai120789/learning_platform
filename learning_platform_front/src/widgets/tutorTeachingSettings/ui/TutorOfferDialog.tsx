@@ -7,7 +7,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Di
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/Field"
 import { Input } from "@/shared/ui/Input"
 import { NativeSelect } from "@/shared/ui/NativeSelect"
-import { Separator } from "@/shared/ui/Separator"
 import { Textarea } from "@/shared/ui/Textarea"
 
 type TutorOfferDialogProps = {
@@ -61,13 +60,12 @@ export function TutorOfferDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="sm:max-w-md p-5">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="pr-10 text-left text-base">
+                    <DialogTitle>
                         {offer ? t("tutors.editOffer") : t("tutors.createOffer")}
                     </DialogTitle>
                 </DialogHeader>
-                <Separator className="my-1" />
                 <form className="w-full" onSubmit={handleSubmit}>
                     <FieldGroup className="w-full gap-3">
                         <Field className="w-full">

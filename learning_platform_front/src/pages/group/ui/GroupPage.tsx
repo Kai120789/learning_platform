@@ -257,7 +257,7 @@ function StudentsTab({
                                     <Button size="sm" variant="outline" onClick={() => onCreateLesson([...selected])}>
                                         <CalendarPlus className="size-3.5" />{t("v2.groups.lessonForSelected")}
                                     </Button>
-                                    <Button size="sm" variant="outline" className="text-destructive" onClick={removeSelected}>
+                                    <Button size="sm" variant="destructive" onClick={removeSelected}>
                                         <UserMinus className="size-3.5" />{t("v2.groups.remove")}
                                     </Button>
                                 </div>

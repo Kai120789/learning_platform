@@ -178,9 +178,9 @@ export function MaterialsAccessDialog({
 
     return (
         <Dialog open={open} onOpenChange={closeModal}>
-            <DialogContent className="sm:max-w-lg overflow-x-hidden p-5">
+            <DialogContent className="sm:max-w-lg overflow-x-hidden">
                 <DialogHeader>
-                    <DialogTitle className="text-left text-base">
+                    <DialogTitle>
                         {t("materials.accessTitle")}
                     </DialogTitle>
                 </DialogHeader>

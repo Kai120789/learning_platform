@@ -171,9 +171,9 @@ export function AddUsersToGroupModal({
 
     return (
         <Dialog open={isOpen} onOpenChange={closeModal}>
-            <DialogContent className="sm:max-w-lg p-5 overflow-x-hidden">
+            <DialogContent className="sm:max-w-lg overflow-x-hidden">
                 <DialogHeader>
-                    <DialogTitle className="text-base text-left">
+                    <DialogTitle>
                         {t("groups.addUsersTitle")}
                     </DialogTitle>
                 </DialogHeader>

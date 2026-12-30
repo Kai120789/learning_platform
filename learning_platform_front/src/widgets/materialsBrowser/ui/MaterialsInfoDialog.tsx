@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { formatFileSize, mimeToMediaKind } from "@/entities/material"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
-import { Separator } from "@/shared/ui/Separator"
 import type { MaterialsTarget } from "../model/types"
 
 type MaterialsInfoDialogProps = {
@@ -36,13 +35,12 @@ export function MaterialsInfoDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md p-5">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="text-base text-left">
+                    <DialogTitle>
                         {t("materials.infoTitle")}
                     </DialogTitle>
                 </DialogHeader>
-                <Separator className="my-1" />
                 <dl className="space-y-3">
                     {rows.map((row) => (
                         <div key={row.label} className="grid grid-cols-[100px_1fr] gap-3 text-sm">

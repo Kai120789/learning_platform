@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { useTranslation } from "react-i18next"
 import { ArrowRight, GripVertical } from "lucide-react"
 import { Button } from "@/shared/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/Dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { Input } from "@/shared/ui/Input"
 import { cn } from "@/shared/lib/utils"
 
@@ -168,8 +168,10 @@ export function QuestionNumber({ index, total, preview, disabled, onMove }: Prop
                         if (!open) setValue(null)
                     }}
                 >
-                    <DialogContent className="p-5 sm:max-w-[340px]">
-                        <DialogTitle className="pr-6">{title}</DialogTitle>
+                    <DialogContent className="sm:max-w-[340px]">
+                        <DialogHeader>
+                            <DialogTitle>{title}</DialogTitle>
+                        </DialogHeader>
                         <form
                             className="grid gap-4"
                             onSubmit={(event) => {

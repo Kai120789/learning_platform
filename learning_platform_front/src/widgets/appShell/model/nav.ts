@@ -1,3 +1,4 @@
+import { getRoutePractice } from "@/app/router/routePaths"
 import { translate } from "@/shared/lib/translate"
 import { BarChart3, BookOpen, Calendar, ClipboardCheck, Home, LayoutDashboard, Library, Megaphone, PenLine, Shapes, ShieldCheck, ShoppingCart, UserRound, Users, type LucideIcon } from "lucide-react"
 import { UserRoleEnum } from "@/shared/enums/user"
@@ -30,7 +31,7 @@ export function navFor(role?: UserRoleEnum | string): NavSection[] {
             title: translate("interface.navigation.learning"),
             items: [
                 { to: "/courses", label: translate("interface.navigation.courses"), icon: Library },
-                { to: "/homework", label: translate("interface.navigation.assignments"), icon: ClipboardCheck },
+                { to: getRoutePractice(), label: translate("practice.practices"), icon: ClipboardCheck },
                 { to: "/materials", label: translate("interface.navigation.materials"), icon: BookOpen },
                 ...(teaches ? [
                     { to: "/boards", label: translate("interface.navigation.whiteboards"), icon: PenLine },

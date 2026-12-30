@@ -16,8 +16,8 @@ import {
     Repeat2,
     Timer,
 } from "lucide-react"
+import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
 import {
-    detailLink,
     practiceApi,
     type Answer,
     type Attempt,
@@ -61,7 +61,7 @@ function Current({ id }: { id: number }) {
     if (failed || !data?.attempt)
         return (
             <>
-                <Link className="text-sm text-accent-foreground" to={detailLink(false, id)}>
+                <Link className="text-sm text-accent-foreground" to={getRoutePracticeDetail(id)}>
                     {t("attempt.overview")}
                 </Link>
                 <ErrorState
@@ -107,8 +107,8 @@ function Overview({ id }: { id: number }) {
     if (!row)
         return (
             <EmptyState
-                title={t("interface.homework.assignmentNotFound")}
-                action={<Link to="/homework">{t("practice.back")}</Link>}
+                title={t("interface.practice.notFound")}
+                action={<Link to={getRoutePractice()}>{t("practice.back")}</Link>}
             />
         )
     const max = row.max_attempts == null ? null : row.max_attempts + row.additional_attempts
@@ -167,7 +167,7 @@ function Overview({ id }: { id: number }) {
                 title={row.title}
                 description={row.description}
                 breadcrumbs={[
-                    { label: t("interface.navigation.assignments"), to: "/homework" },
+                    { label: t("practice.practices"), to: getRoutePractice() },
                     { label: row.title },
                 ]}
             />
@@ -305,7 +305,7 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
     const back = (
         <Link
             className="inline-flex items-center gap-2 text-sm text-accent-foreground"
-            to={detailLink(false, id)}
+            to={getRoutePracticeDetail(id)}
             replace
         >
             <ArrowLeft className="size-4" />
@@ -327,8 +327,8 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
         <>
             <PageHeader
                 breadcrumbs={[
-                    { label: t("interface.navigation.assignments"), to: "/homework" },
-                    { label: title ?? t("attempt.overview"), to: detailLink(false, id) },
+                    { label: t("practice.practices"), to: getRoutePractice() },
+                    { label: title ?? t("attempt.overview"), to: getRoutePracticeDetail(id) },
                     { label: t("attempt.number", { n: data.attempt_number }) },
                 ]}
                 title={title ?? t("attempt.number", { n: data.attempt_number })}

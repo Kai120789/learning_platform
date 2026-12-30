@@ -25,7 +25,7 @@ import { NativeSelect } from "@/shared/ui/NativeSelect"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
 import { SegmentedControl } from "@/shared/ui/SegmentedControl"
 import { EmptyState, ErrorState, Skeleton } from "@/shared/ui/States"
-import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/Dialog"
+import { Dialog, DialogContent } from "@/shared/ui/Dialog"
 import { CreateLessonModal } from "@/widgets/createLessonModal"
 import { EditLessonModal } from "@/widgets/editLessonModal"
 import { MonthGrid, TimeGrid, type CalendarLesson } from "@/widgets/calendars"
@@ -279,8 +279,7 @@ export default function SchedulePage() {
             )}
 
             <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelectedId(null) }}>
-                <DialogContent className="max-h-[90dvh] overflow-y-auto p-0 sm:max-w-md" showCloseButton={false} aria-describedby={undefined}>
-                    <DialogTitle className="sr-only">{selected ? describe(selected).title : ""}</DialogTitle>
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                     {selected && (
                         <LessonPreview
                             lesson={selected}
@@ -290,7 +289,6 @@ export default function SchedulePage() {
                                 setSelectedId(null)
                                 setEditing(lesson)
                             }}
-                            onClose={() => setSelectedId(null)}
                         />
                     )}
                 </DialogContent>

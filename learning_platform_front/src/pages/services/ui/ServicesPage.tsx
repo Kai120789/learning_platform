@@ -66,10 +66,10 @@ function CreateListingDialog({ open, onOpenChange, kind, onCreate }: { open: boo
             <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{isRequest ? t("interface.services.newRequest") : t("interface.services.newOffer")}</DialogTitle>
-                    <DialogDescription>
-                        {isRequest ? t("interface.services.describeTheTaskAndTutorsCan") : t("interface.services.offerOneOffHelpWithGrading")}
-                    </DialogDescription>
                 </DialogHeader>
+                <DialogDescription>
+                    {isRequest ? t("interface.services.describeTheTaskAndTutorsCan") : t("interface.services.offerOneOffHelpWithGrading")}
+                </DialogDescription>
                 <form onSubmit={submit} noValidate className="space-y-4">
                     <div className="space-y-1.5">
                         <label htmlFor="ls-title" className="text-sm font-medium">{isRequest ? t("interface.services.whatDoYouNeedHelpWith") : t("interface.services.whatAreYouOffering")}</label>

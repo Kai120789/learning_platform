@@ -71,9 +71,9 @@ export function CreateGroupModal({ isOpen, setIsOpen }: CreateGroupModalProps) {
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="p-5 sm:max-w-md">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="pr-10 text-left text-lg">{t("groups.createTitle")}</DialogTitle>
+                    <DialogTitle>{t("groups.createTitle")}</DialogTitle>
                 </DialogHeader>
                 <form className="space-y-4" onSubmit={onSubmit} noValidate>
                     <div className="space-y-1.5">

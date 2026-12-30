@@ -2,7 +2,8 @@ import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { ArrowLeft, CheckCheck, CloudAlert, CloudCheck, LoaderCircle, Send, Timer } from "lucide-react"
-import { detailLink, practiceApi, type Session } from "@/entities/practice/api"
+import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
+import { practiceApi, type Session } from "@/entities/practice/api"
 import { useAnswers } from "@/entities/practice/useAnswers"
 import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
@@ -69,7 +70,7 @@ export function AttemptPage({ session }: { session: Session }) {
             String(answers[item.id]?.answer.value ?? "").trim() &&
             !complete(item, answers[item.id]),
     )
-    const back = detailLink(false, practice.id)
+    const back = getRoutePracticeDetail(practice.id)
     async function submit() {
         if (locked || uploads) return
         if (invalid) {
@@ -102,7 +103,7 @@ export function AttemptPage({ session }: { session: Session }) {
             <PageHeader
                 title={practice.title}
                 breadcrumbs={[
-                    { label: t("interface.navigation.assignments"), to: "/homework" },
+                    { label: t("practice.practices"), to: getRoutePractice() },
                     { label: practice.title, to: back },
                     { label: t("attempt.number", { n: attempt.attempt_number }) },
                 ]}
@@ -195,10 +196,10 @@ export function AttemptPage({ session }: { session: Session }) {
                 <DialogContent showCloseButton={!expired} className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>{t(expired ? "attempt.expired" : "attempt.leave")}</DialogTitle>
-                        <DialogDescription>
-                            {t(expired ? "attempt.expiredHint" : "attempt.leaveHint")}
-                        </DialogDescription>
                     </DialogHeader>
+                    <DialogDescription>
+                        {t(expired ? "attempt.expiredHint" : "attempt.leaveHint")}
+                    </DialogDescription>
                     {expired ? (
                         <Button onClick={() => navigate(back, { replace: true })}>{t("attempt.history")}</Button>
                     ) : (

@@ -228,7 +228,7 @@ export function ItemEditor({
                 aria-describedby={undefined}
                 className="[&>[data-slot=dialog-close]]:top-3 flex max-h-[94dvh] sm:min-h-[min(520px,94dvh)] min-w-0 flex-col gap-0 overflow-hidden p-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:rounded-none sm:max-w-[min(720px,94vw)] lg:max-w-[min(1080px,95vw)]"
             >
-                <DialogHeader className="border-b px-5 py-4 sm:px-6">
+                <DialogHeader className="py-4 pr-12 pl-5 sm:pl-6">
                     <DialogTitle>{t(item ? "practice.editItem" : "practice.newItem")}</DialogTitle>
                 </DialogHeader>
                 <div className="grid min-h-0 min-w-0 flex-auto grid-cols-1 overflow-y-auto overscroll-contain lg:grid-cols-[1.12fr_1fr]">

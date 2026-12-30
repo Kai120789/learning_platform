@@ -5,7 +5,6 @@ import type { SubjectData } from "@/entities/subject"
 import { Button } from "@/shared/ui/button"
 import { Checkbox } from "@/shared/ui/Checkbox"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
-import { Separator } from "@/shared/ui/Separator"
 import { cn } from "@/shared/lib/utils"
 
 type TutorSubjectsDialogProps = {
@@ -56,13 +55,12 @@ export function TutorSubjectsDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="sm:max-w-lg p-5">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle className="pr-10 text-left text-base">
+                    <DialogTitle>
                         {t("tutors.selectSubjects")}
                     </DialogTitle>
                 </DialogHeader>
-                <Separator className="my-1" />
                 <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
                     {grouped.map(([type, items]) => (
                         <div key={subjectType(type)} className="space-y-1.5">

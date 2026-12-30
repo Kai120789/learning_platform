@@ -4,7 +4,6 @@ import { Button } from "@/shared/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/Field"
 import { Input } from "@/shared/ui/Input"
-import { Separator } from "@/shared/ui/Separator"
 
 type MaterialsRenameDialogProps = {
     open: boolean
@@ -32,13 +31,12 @@ export function MaterialsRenameDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md p-5">
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="text-base text-left">
+                    <DialogTitle>
                         {t("materials.renameTitle")}
                     </DialogTitle>
                 </DialogHeader>
-                <Separator className="my-1" />
                 <form className="w-full" onSubmit={handleSubmit}>
                     <FieldGroup className="w-full gap-3">
                         <Field className="w-full">

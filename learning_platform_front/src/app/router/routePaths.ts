@@ -14,8 +14,8 @@ export enum AppRoutes {
     GROUP = 'group',
     BOARD = 'board',
     BOARDS = 'boards',
-    HOMEWORK = 'homework',
-    HOMEWORK_DETAIL = 'homeworkDetail',
+    PRACTICE = 'practice',
+    PRACTICE_DETAIL = 'practiceDetail',
     ANALYTICS = 'analytics',
     ADMIN_USERS = 'adminUsers',
     ADMIN_SUBJECTS = 'adminSubjects',
@@ -42,8 +42,9 @@ export const getRouteGroup = (groupId: number | string) => `/groups/${groupId}`
 export const getRouteBoards = () => '/boards'
 export const getRouteBoard = (boardId: number | string, lessonId?: number | string) =>
     lessonId ? `/board/${boardId}?lesson=${lessonId}` : `/board/${boardId}`
-export const getRouteHomework = () => '/homework'
-export const getRouteHomeworkDetail = (id: number | string) => `/homework/${id}`
+export const getRoutePractice = (template = false) => `/practice${template ? '?template=1' : ''}`
+export const getRoutePracticeDetail = (practiceId: number | string, template = false) =>
+    `${getRoutePractice()}/${practiceId}${template ? '?template=1' : ''}`
 export const getRouteAnalytics = () => '/analytics'
 export const getRouteAdminUsers = () => '/admin/users'
 export const getRouteAdminSubjects = () => '/admin/subjects'

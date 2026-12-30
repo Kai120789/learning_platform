@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
-import { Pencil, X } from "lucide-react"
+import { Pencil } from "lucide-react"
 import { getRouteLesson } from "@/app/router/routePaths"
 import {
     formatLessonDate,
@@ -11,6 +11,7 @@ import {
 import { LessonJoinActions, ParticipantsStack, type LessonInfo } from "@/features/lessonKit"
 import { useDateLocale } from "@/shared/lib/dateLocale"
 import { Button } from "@/shared/ui/button"
+import { DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { buttonVariants } from "@/shared/ui/buttonVariants"
 import { cn } from "@/shared/lib/utils"
 
@@ -19,33 +20,22 @@ type LessonPreviewProps = {
     info: LessonInfo
     canEdit: boolean
     onEdit: (lesson: LessonData) => void
-    onClose: () => void
 }
 
-export function LessonPreview({ lesson, info, canEdit, onEdit, onClose }: LessonPreviewProps) {
+export function LessonPreview({ lesson, info, canEdit, onEdit }: LessonPreviewProps) {
     const { t } = useTranslation()
     const locale = useDateLocale()
     const editable = canEdit && (lesson.status === "SCHEDULED" || lesson.status === "IN_PROCESS")
 
     return (
-        <aside className="space-y-4 rounded-xl border border-border bg-card p-4" aria-label={t("v2.schedule.selectedLesson")}>
-            <div className="flex items-start justify-between gap-2">
+        <>
+            <DialogHeader className="items-start">
                 <LessonStatusBadge lesson={lesson} />
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="-m-1 flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                    aria-label={t("v2.common.close")}
-                >
-                    <X className="size-4" />
-                </button>
-            </div>
-            <div className="space-y-1">
-                <h2 className="text-base font-semibold leading-snug">{info.title}</h2>
-                <p className="text-sm text-muted-foreground first-letter:uppercase">
+                <DialogTitle>{info.title}</DialogTitle>
+                <DialogDescription className="first-letter:uppercase">
                     {formatLessonDate(lesson, locale)} · {formatLessonTimeRange(lesson)}
-                </p>
-            </div>
+                </DialogDescription>
+            </DialogHeader>
             <ParticipantsStack people={info.people} max={6} />
             <LessonJoinActions lesson={lesson} canEdit={canEdit} onEdit={onEdit} layout="stack" />
             <div className="flex flex-col gap-2 border-t border-border pt-3">
@@ -59,6 +49,6 @@ export function LessonPreview({ lesson, info, canEdit, onEdit, onClose }: Lesson
                     </Button>
                 )}
             </div>
-        </aside>
+        </>
     )
 }

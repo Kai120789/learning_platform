@@ -6,7 +6,7 @@ import { Input } from "@/shared/ui/Input"
 import { Textarea } from "@/shared/ui/Textarea"
 import type { Title } from "@/entities/practice/api"
 
-export function CreateHomeworkDialog({
+export function CreatePracticeDialog({
     heading,
     initial,
     close,
