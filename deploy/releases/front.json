@@ -2,7 +2,7 @@
   "service": "front",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-front",
-    "tag": "42092b9df26f2d69421d75b2260af500746c5146"
+    "tag": "f83619e0e56243e87495e4eb750c8456a47c4216"
   },
   "imagePullSecrets": []
 }
