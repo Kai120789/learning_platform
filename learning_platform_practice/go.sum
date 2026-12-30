@@ -10,6 +10,8 @@ github.com/Kai120789/learning_platform_proto v0.10.4 h1:wqWx7K324ygv9addyyJL57e+
 github.com/Kai120789/learning_platform_proto v0.10.4/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
 github.com/Kai120789/learning_platform_proto v0.10.5 h1:DnmzekvIYkXNpnAEp9lGYP4Yv0zsl/VWkduhl+oLVfM=
 github.com/Kai120789/learning_platform_proto v0.10.5/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
+github.com/Kai120789/learning_platform_proto v0.10.6 h1:VBkMDxJ/YknrgxtGwuMXTxzmDvrRAMNNG4he3ow0KAM=
+github.com/Kai120789/learning_platform_proto v0.10.6/go.mod h1:MQ6pJVCXIebG/CAzrzbY/zMKMqOCzBsur6hX9R1TJbU=
 github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

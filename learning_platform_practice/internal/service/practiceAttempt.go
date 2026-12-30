@@ -159,21 +159,26 @@ func (pat *PracticeAttemptService) GetMyPracticeAttempts(
 
 func (pat *PracticeAttemptService) GetPracticeAttemptResultByID(
 	practiceID, studentID, practiceAttemptID int64,
-) (*dto.PracticeAttempt, error) {
+) (*dto.Practice, *dto.PracticeAttempt, error) {
 	err := pat.practiceAttemptStorage.SubmitExpiredPracticeAttempts(practiceID, studentID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	attempt, _, err := pat.practiceAttemptStorage.GetPracticeAttempt(practiceID, studentID, &practiceAttemptID)
+	attempt, tutorID, err := pat.practiceAttemptStorage.GetPracticeAttempt(practiceID, studentID, &practiceAttemptID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if attempt == nil || attempt.Status == enum.InProgress {
-		return nil, fmt.Errorf("practice attempt result unavailable")
+		return nil, nil, fmt.Errorf("practice attempt result unavailable")
 	}
 
-	return attempt, nil
+	practice, err := pat.getPracticeForAttempt(practiceID, tutorID, attempt.QuestionsOrder)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return practice, attempt, nil
 }
 
 func (pat *PracticeAttemptService) getPracticeWithAttempt(
@@ -188,9 +193,21 @@ func (pat *PracticeAttemptService) getPracticeWithAttempt(
 		return nil, nil, fmt.Errorf("no active practice attempt")
 	}
 
-	practice, err := pat.practiceBaseService.GetPracticeByID(practiceID, tutorID)
+	practice, err := pat.getPracticeForAttempt(practiceID, tutorID, attempt.QuestionsOrder)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	return practice, attempt, nil
+}
+
+func (pat *PracticeAttemptService) getPracticeForAttempt(
+	practiceID, tutorID int64,
+	questionsOrder []int64,
+) (*dto.Practice, error) {
+	practice, err := pat.practiceBaseService.GetPracticeByID(practiceID, tutorID)
+	if err != nil {
+		return nil, err
 	}
 
 	items := make(map[int64]dto.PracticeItem, len(practice.PracticeItems))
@@ -198,22 +215,23 @@ func (pat *PracticeAttemptService) getPracticeWithAttempt(
 		items[item.ID] = item
 	}
 
-	practice.PracticeItems = make([]dto.PracticeItem, 0, len(attempt.QuestionsOrder))
-	for index, itemID := range attempt.QuestionsOrder {
+	studentPractice := *practice
+	studentPractice.PracticeItems = make([]dto.PracticeItem, 0, len(questionsOrder))
+	for index, itemID := range questionsOrder {
 		item, ok := items[itemID]
 		if !ok {
-			return nil, nil, fmt.Errorf("practice item not found")
+			return nil, fmt.Errorf("practice item not found")
 		}
 
 		item.SerialNumber = int64(index + 1)
 		item.Content, err = studentItemContent(item)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		practice.PracticeItems = append(practice.PracticeItems, item)
+		studentPractice.PracticeItems = append(studentPractice.PracticeItems, item)
 	}
 
-	return practice, attempt, nil
+	return &studentPractice, nil
 }
 
 // В content преподавателя есть ключи ответов, включая порядок элементов и пары.

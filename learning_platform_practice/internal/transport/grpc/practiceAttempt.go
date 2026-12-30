@@ -16,7 +16,7 @@ type PracticeAttemptService interface {
 	SavePracticeAnswers(practiceID, studentID, practiceAttemptID, revision int64, answers []dto.PracticeAnswerData) (int64, error)
 	SubmitPracticeAttempt(practiceID, studentID, practiceAttemptID, revision int64) (*dto.PracticeAttempt, error)
 	GetMyPracticeAttempts(practiceID, studentID int64) ([]dto.PracticeAttempt, error)
-	GetPracticeAttemptResultByID(practiceID, studentID, practiceAttemptID int64) (*dto.PracticeAttempt, error)
+	GetPracticeAttemptResultByID(practiceID, studentID, practiceAttemptID int64) (*dto.Practice, *dto.PracticeAttempt, error)
 }
 
 func (p *PracticeGRPCServer) StartPracticeAttempt(
@@ -194,7 +194,7 @@ func (p *PracticeGRPCServer) GetPracticeAttemptResultById(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticeAttemptResultByIdRequest,
 ) (*practiceGRPC.GetPracticeAttemptResultByIdResponse, error) {
-	practiceAttempt, err := p.PracticeAttemptService.GetPracticeAttemptResultByID(
+	practice, practiceAttempt, err := p.PracticeAttemptService.GetPracticeAttemptResultByID(
 		in.GetPracticeId(),
 		in.GetStudentId(),
 		in.GetPracticeAttemptId(),
@@ -209,13 +209,19 @@ func (p *PracticeGRPCServer) GetPracticeAttemptResultById(
 		return nil, status.Error(codes.Internal, "failed to get practice attempt result by id")
 	}
 
+	resPractice, err := p.practiceDtoToProto(*practice)
+	if err != nil {
+		return nil, err
+	}
+
 	resAttempt, err := p.practiceAttemptDtoToProto(*practiceAttempt)
 	if err != nil {
 		return nil, err
 	}
 
 	return &practiceGRPC.GetPracticeAttemptResultByIdResponse{
-		Attempt: resAttempt,
+		Practice: resPractice,
+		Attempt:  resAttempt,
 	}, nil
 }
 
