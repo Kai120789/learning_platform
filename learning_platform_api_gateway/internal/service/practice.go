@@ -54,7 +54,7 @@ type PracticeClient interface {
 	SavePracticeAnswers(studentID int64, practiceID int64, practiceAttemptID int64, req practiceDto.SavePracticeAnswers) (*practiceDto.PracticeRevision, error)
 	SubmitPracticeAttempt(studentID int64, practiceID int64, practiceAttemptID int64, req practiceDto.SubmitPracticeAttempt) (*practiceDto.PracticeAttempt, error)
 	GetMyPracticeAttempts(studentID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error)
-	GetPracticeAttemptResultByID(studentID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error)
+	GetPracticeAttemptResultByID(studentID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeWithAttempt, error)
 	GetPendingPracticeAttempts(tutorID int64) ([]practiceDto.PendingPracticeAttempt, error)
 	GetPracticeAttempts(tutorID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error)
 	GetPracticeAttemptByID(tutorID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error)
@@ -467,7 +467,7 @@ func (p *PracticeService) GetMyPracticeAttempts(studentID int64, practiceID int6
 	return res, nil
 }
 
-func (p *PracticeService) GetPracticeAttemptResultByID(studentID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error) {
+func (p *PracticeService) GetPracticeAttemptResultByID(studentID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeWithAttempt, error) {
 	res, err := p.client.GetPracticeAttemptResultByID(studentID, practiceID, practiceAttemptID)
 	if err != nil {
 		return nil, err

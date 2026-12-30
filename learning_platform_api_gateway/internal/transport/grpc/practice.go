@@ -774,7 +774,9 @@ func (p *PracticeClient) GetMyPracticeAttempts(studentID int64, practiceID int64
 	return attempts, nil
 }
 
-func (p *PracticeClient) GetPracticeAttemptResultByID(studentID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error) {
+func (p *PracticeClient) GetPracticeAttemptResultByID(
+	studentID int64, practiceID int64, practiceAttemptID int64,
+) (*practiceDto.PracticeWithAttempt, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -787,7 +789,10 @@ func (p *PracticeClient) GetPracticeAttemptResultByID(studentID int64, practiceI
 		return nil, err
 	}
 
-	return grpcPracticeAttemptToDTO(res.GetAttempt()), nil
+	return &practiceDto.PracticeWithAttempt{
+		Practice: grpcPracticeToDTO(res.GetPractice()),
+		Attempt:  grpcPracticeAttemptToDTO(res.GetAttempt()),
+	}, nil
 }
 
 func (p *PracticeClient) GetPendingPracticeAttempts(tutorID int64) ([]practiceDto.PendingPracticeAttempt, error) {

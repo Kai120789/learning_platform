@@ -3,7 +3,7 @@ module learning-platform/api-gateway
 go 1.26.0
 
 require (
-	github.com/Kai120789/learning_platform_proto v0.10.5
+	github.com/Kai120789/learning_platform_proto v0.10.6
 	github.com/go-chi/chi/v5 v5.2.5
 	github.com/go-chi/cors v1.2.2
 	github.com/golang-jwt/jwt/v5 v5.3.1
