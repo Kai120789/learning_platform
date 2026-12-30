@@ -169,6 +169,8 @@ export function TutorHome() {
 
                 {/* Right rail (A1 "Messages" / "Milestones") */}
                 <aside className="space-y-8 xl:border-l xl:border-border xl:pl-8">
+                    <PendingReviews />
+
                     <section>
                         <header className="flex items-center justify-between">
                             <h2 className="text-lg font-semibold">{t("interface.home.tutor.newRequests")}</h2>
@@ -195,8 +197,6 @@ export function TutorHome() {
                             ))}
                         </ul>
                     </section>
-
-                    <PendingReviews />
                 </aside>
             </div>
 
