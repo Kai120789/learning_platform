@@ -37,6 +37,18 @@ func (pi *PracticeItemStorage) CreatePracticeItem(newPracticeItem dto.CreatePrac
 			$5
 		FROM practices AS p
 		WHERE p.id = $1 AND p.tutor_id = $6 AND p.deleted_at IS NULL
+		  AND NOT EXISTS (
+		      SELECT 1
+		      FROM practice_users AS pu
+		      JOIN practice_attempts AS pa ON pa.practice_user_id = pu.id
+		      WHERE pu.practice_id = p.id
+		  )
+		  AND NOT EXISTS (
+		      SELECT 1
+		      FROM practice_attempts AS pa
+		      WHERE pa.practice_user_id IS NULL
+		        AND pa.questions_order && ARRAY(SELECT id FROM practice_items WHERE practice_id = p.id)
+		  )
 		RETURNING id, practice_id, serial_number, type, grading_type, max_score, content
 	`
 
@@ -81,6 +93,18 @@ func (pi *PracticeItemStorage) UpdatePracticeItem(updPracticeItem dto.UpdatePrac
 		    AND p.tutor_id = $2 
 		    AND pi.id = $3 
 		    AND p.deleted_at IS NULL
+		    AND NOT EXISTS (
+		        SELECT 1
+		        FROM practice_users AS pu
+		        JOIN practice_attempts AS pa ON pa.practice_user_id = pu.id
+		        WHERE pu.practice_id = p.id
+		    )
+		    AND NOT EXISTS (
+		        SELECT 1
+		        FROM practice_attempts AS pa
+		        WHERE pa.practice_user_id IS NULL
+		          AND pa.questions_order && ARRAY(SELECT id FROM practice_items WHERE practice_id = p.id)
+		    )
 		RETURNING pi.id, pi.practice_id, pi.serial_number, pi.type, pi.grading_type, pi.max_score, pi.content
 	`
 
@@ -119,6 +143,18 @@ func (pi *PracticeItemStorage) DeletePracticeItem(practiceItemID, tutorID, pract
 		    AND p.tutor_id = $2 
 		    AND pi.practice_id = $3
 		    AND p.deleted_at IS NULL
+		    AND NOT EXISTS (
+		        SELECT 1
+		        FROM practice_users AS pu
+		        JOIN practice_attempts AS pa ON pa.practice_user_id = pu.id
+		        WHERE pu.practice_id = p.id
+		    )
+		    AND NOT EXISTS (
+		        SELECT 1
+		        FROM practice_attempts AS pa
+		        WHERE pa.practice_user_id IS NULL
+		          AND pa.questions_order && ARRAY(SELECT id FROM practice_items WHERE practice_id = p.id)
+		    )
 	`
 
 	_, err := pi.conn.Exec(
@@ -208,6 +244,18 @@ func (pi *PracticeItemStorage) ReorderPracticeItems(
 			AND p.id = $1
 			AND p.tutor_id = $2
 			AND p.deleted_at IS NULL
+			AND NOT EXISTS (
+			    SELECT 1
+			    FROM practice_users AS pu
+			    JOIN practice_attempts AS pa ON pa.practice_user_id = pu.id
+			    WHERE pu.practice_id = p.id
+			)
+			AND NOT EXISTS (
+			    SELECT 1
+			    FROM practice_attempts AS pa
+			    WHERE pa.practice_user_id IS NULL
+			      AND pa.questions_order && ARRAY(SELECT id FROM practice_items WHERE practice_id = p.id)
+			)
 			AND pi.id = no.item_id
 			AND ARRAY(
 				SELECT item_id
@@ -249,9 +297,21 @@ func (pi *PracticeItemStorage) DuplicatePracticeItem(
 	defer tx.Rollback(ctx)
 
 	query := `
-        SELECT id
-        FROM practices
-        WHERE id = $1 AND tutor_id = $2 AND deleted_at IS NULL
+        SELECT p.id
+        FROM practices AS p
+        WHERE p.id = $1 AND p.tutor_id = $2 AND p.deleted_at IS NULL
+          AND NOT EXISTS (
+              SELECT 1
+              FROM practice_users AS pu
+              JOIN practice_attempts AS pa ON pa.practice_user_id = pu.id
+              WHERE pu.practice_id = p.id
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM practice_attempts AS pa
+              WHERE pa.practice_user_id IS NULL
+                AND pa.questions_order && ARRAY(SELECT id FROM practice_items WHERE practice_id = p.id)
+          )
         FOR UPDATE
     `
 
