@@ -20,6 +20,8 @@ type Storage struct {
 	PracticeTemplateItemStorage      PracticeTemplateItemStorage
 	PracticeTemplateItemMediaStorage PracticeTemplateItemMediaStorage
 	TemplateToPracticeStorage        TemplateToPracticeStorage
+	PracticeUserStorage              PracticeUserStorage
+	PracticeAttemptStorage           PracticeAttemptStorage
 }
 
 func New(
@@ -41,13 +43,15 @@ func New(
 		templates,
 	)
 
+	practiceAttempts := NewPracticeAttemptService(storage.PracticeAttemptStorage, base)
+
 	return &Service{
 		PracticeBaseService:         base,
 		PracticeItemService:         items,
 		PracticeTemplateService:     templates,
 		PracticeTemplateItemService: templateItems,
-		PracticeAccessService:       NewPracticeAccessService(),
-		PracticeAttemptService:      NewPracticeAttemptService(),
+		PracticeAccessService:       NewPracticeAccessService(storage.PracticeUserStorage, practiceAttempts),
+		PracticeAttemptService:      practiceAttempts,
 		PracticeReviewService:       NewPracticeReviewService(),
 		TemplateToPracticeService:   templateToPractice,
 	}

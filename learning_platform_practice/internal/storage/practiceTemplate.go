@@ -94,7 +94,7 @@ func (pt *PracticeTemplateStorage) GetPracticeTemplates(tutorID int64) ([]models
 	return resPracticeTemplates, nil
 }
 
-func (pt *PracticeTemplateStorage) GetPracticeTemplateById(templateID, tutorID int64) (*models.PracticeTemplate, error) {
+func (pt *PracticeTemplateStorage) GetPracticeTemplateByID(templateID, tutorID int64) (*models.PracticeTemplate, error) {
 	var template models.PracticeTemplate
 	query := `
 		SELECT id, title, description, tutor_id

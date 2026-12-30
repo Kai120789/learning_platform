@@ -15,6 +15,8 @@ type Storage struct {
 	PracticeItemStorage              *PracticeItemStorage
 	PracticeSettingsStorage          *PracticeSettingsStorage
 	PracticeMediaStorage             *PracticeMediaStorage
+	PracticeUserStorage              *PracticeUserStorage
+	PracticeAttemptStorage           *PracticeAttemptStorage
 }
 
 func New(
@@ -29,6 +31,8 @@ func New(
 		PracticeItemStorage:              NewPracticeItemStorage(conn),
 		PracticeSettingsStorage:          NewPracticeSettingsStorage(conn),
 		PracticeMediaStorage:             NewPracticeMediaStorage(conn),
+		PracticeUserStorage:              NewPracticeUserStorage(conn),
+		PracticeAttemptStorage:           NewPracticeAttemptStorage(conn),
 	}
 }
 

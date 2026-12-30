@@ -37,6 +37,8 @@ func StartApp() {
 		PracticeTemplateItemStorage:      storageLayer.PracticeTemplateItemStorage,
 		PracticeTemplateItemMediaStorage: storageLayer.PracticeTemplateItemMediaStorage,
 		TemplateToPracticeStorage:        storageLayer.TemplateToPracticeStorage,
+		PracticeUserStorage:              storageLayer.PracticeUserStorage,
+		PracticeAttemptStorage:           storageLayer.PracticeAttemptStorage,
 	})
 
 	grpcServer := grpc.New(log, cfg, &grpc.PracticeGRPCServer{
@@ -45,6 +47,9 @@ func StartApp() {
 		PracticeTemplateService:     serviceLayer.PracticeTemplateService,
 		PracticeTemplateItemService: serviceLayer.PracticeTemplateItemService,
 		TemplateToPracticeService:   serviceLayer.TemplateToPracticeService,
+		PracticeAccessService:       serviceLayer.PracticeAccessService,
+		PracticeAttemptService:      serviceLayer.PracticeAttemptService,
+		PracticeReviewService:       nil,
 	})
 
 	log.Info("grpc server started", zap.String("address", cfg.GRPCServerAddress))

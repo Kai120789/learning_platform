@@ -15,9 +15,9 @@ import (
 
 type PracticeBaseService interface {
 	CreatePractice(newPractice dto.CreatePractice) (*dto.Practice, error)
-	GetPracticeById(practiceID, tutorID int64) (*dto.Practice, error)
-	GetPracticesByTutorId(tutorID int64) ([]dto.Practice, error)
-	GetPracticesByStudentId(studentID int64) ([]dto.StudentPracticePreview, error)
+	GetPracticeByID(practiceID, tutorID int64) (*dto.Practice, error)
+	GetPracticesByTutorID(tutorID int64) ([]dto.Practice, error)
+	GetPracticesByStudentID(studentID int64) ([]dto.StudentPracticePreview, error)
 	UpdatePractice(updPractice dto.UpdatePractice) error
 	UpdatePracticeTime(updPracticeTime dto.UpdatePracticeTime) error
 	UpdatePracticeSettings(tutorID int64, newSettings dto.PracticeSettings) (*dto.PracticeSettings, error)
@@ -67,7 +67,7 @@ func (p *PracticeGRPCServer) GetPracticeById(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticeByIdRequest,
 ) (*practiceGRPC.GetPracticeByIdResponse, error) {
-	practice, err := p.PracticeBaseService.GetPracticeById(in.GetPracticeId(), in.GetTutorId())
+	practice, err := p.PracticeBaseService.GetPracticeByID(in.GetPracticeId(), in.GetTutorId())
 	if err != nil {
 		p.logger.Error(
 			"failed to get practice by id",
@@ -92,7 +92,7 @@ func (p *PracticeGRPCServer) GetPracticesByTutorId(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticesByTutorIdRequest,
 ) (*practiceGRPC.GetPracticesByTutorIdResponse, error) {
-	practices, err := p.PracticeBaseService.GetPracticesByTutorId(in.GetTutorId())
+	practices, err := p.PracticeBaseService.GetPracticesByTutorID(in.GetTutorId())
 	if err != nil {
 		p.logger.Error(
 			"failed to get practices by tutor id",
@@ -121,7 +121,7 @@ func (p *PracticeGRPCServer) GetPracticesByStudentId(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticesByStudentIdRequest,
 ) (*practiceGRPC.GetPracticesByStudentIdResponse, error) {
-	practicePreviews, err := p.PracticeBaseService.GetPracticesByStudentId(in.GetStudentId())
+	practicePreviews, err := p.PracticeBaseService.GetPracticesByStudentID(in.GetStudentId())
 	if err != nil {
 		p.logger.Error(
 			"failed to get practice previews",
@@ -162,6 +162,8 @@ func (p *PracticeGRPCServer) GetPracticesByStudentId(
 			LastAttemptStatus:  lastAttemptStatus,
 			LastAttemptId:      onePracticePreview.LastAttemptID,
 			Score:              onePracticePreview.Score,
+			AttemptDurationMin: onePracticePreview.AttemptDurationMin,
+			ItemsCount:         onePracticePreview.ItemsCount,
 		})
 	}
 

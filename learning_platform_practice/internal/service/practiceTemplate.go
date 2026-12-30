@@ -14,7 +14,7 @@ type PracticeTemplateService struct {
 type PracticeTemplateStorage interface {
 	CreatePracticeTemplate(newTemplate dto.CreatePracticeTemplate) (*models.PracticeTemplate, error)
 	GetPracticeTemplates(tutorID int64) ([]models.PracticeTemplate, error)
-	GetPracticeTemplateById(templateID, tutorID int64) (*models.PracticeTemplate, error)
+	GetPracticeTemplateByID(templateID, tutorID int64) (*models.PracticeTemplate, error)
 	UpdatePracticeTemplate(upd dto.UpdatePracticeTemplate) error
 	DeletePracticeTemplates(templateIDs []int64, tutorID int64) error
 	DuplicatePracticeTemplate(templateID, tutorID int64) (int64, error)
@@ -54,8 +54,8 @@ func (pt *PracticeTemplateService) GetPracticeTemplates(tutorID int64) ([]dto.Pr
 	return res, nil
 }
 
-func (pt *PracticeTemplateService) GetPracticeTemplateById(templateID, tutorID int64) (*dto.PracticeTemplate, error) {
-	template, err := pt.practiceTemplateStorage.GetPracticeTemplateById(templateID, tutorID)
+func (pt *PracticeTemplateService) GetPracticeTemplateByID(templateID, tutorID int64) (*dto.PracticeTemplate, error) {
+	template, err := pt.practiceTemplateStorage.GetPracticeTemplateByID(templateID, tutorID)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ func (pt *PracticeTemplateService) DuplicatePracticeTemplate(templateID, tutorID
 	if err != nil {
 		return nil, err
 	}
-	return pt.GetPracticeTemplateById(newID, tutorID)
+	return pt.GetPracticeTemplateByID(newID, tutorID)
 }
 
 func modelPracticeTemplateToDTO(template models.PracticeTemplate) *dto.PracticeTemplate {

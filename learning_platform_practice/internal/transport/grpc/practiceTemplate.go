@@ -12,7 +12,7 @@ import (
 type PracticeTemplateService interface {
 	CreatePracticeTemplate(newTemplate dto.CreatePracticeTemplate) (*dto.PracticeTemplate, error)
 	GetPracticeTemplates(tutorID int64) ([]dto.PracticeTemplate, error)
-	GetPracticeTemplateById(templateID, tutorID int64) (*dto.PracticeTemplate, error)
+	GetPracticeTemplateByID(templateID, tutorID int64) (*dto.PracticeTemplate, error)
 	UpdatePracticeTemplate(upd dto.UpdatePracticeTemplate) error
 	DeleteOnePracticeTemplate(templateID, tutorID int64) error
 	DeletePracticeTemplates(templateIDs []int64, tutorID int64) error
@@ -78,7 +78,7 @@ func (p *PracticeGRPCServer) GetPracticeTemplateById(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticeTemplateByIdRequest,
 ) (*practiceGRPC.GetPracticeTemplateByIdResponse, error) {
-	result, err := p.PracticeTemplateService.GetPracticeTemplateById(in.GetPracticeTemplateId(), in.GetTutorId())
+	result, err := p.PracticeTemplateService.GetPracticeTemplateByID(in.GetPracticeTemplateId(), in.GetTutorId())
 	if err != nil {
 		p.logger.Error(
 			"failed to get practice template by id",

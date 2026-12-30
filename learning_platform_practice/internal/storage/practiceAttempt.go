@@ -1,0 +1,431 @@
+package storage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"learning-platform/practice/internal/dto"
+)
+
+type PracticeAttemptStorage struct {
+	conn *pgxpool.Pool
+}
+
+func NewPracticeAttemptStorage(conn *pgxpool.Pool) *PracticeAttemptStorage {
+	return &PracticeAttemptStorage{
+		conn: conn,
+	}
+}
+
+func (pat *PracticeAttemptStorage) GetStudentsAttemptsCount(
+	practiceID int64,
+	studentIDs []int64,
+) (map[int64]int64, error) {
+	resStudentsAttemptsCount := make(map[int64]int64, len(studentIDs))
+	query := `
+		SELECT pu.user_id, COUNT(pa.id) AS used_attempts_count
+		FROM practice_users AS pu
+		LEFT JOIN practice_attempts AS pa ON pa.practice_user_id = pu.id
+		WHERE pu.practice_id = $1 AND pu.user_id = ANY($2::bigint[])
+		GROUP BY pu.user_id
+		ORDER BY pu.user_id
+	`
+
+	rows, err := pat.conn.Query(
+		context.Background(),
+		query,
+		practiceID,
+		studentIDs,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("get students attempts count: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var studentID, usedAttemptsCount int64
+
+		err = rows.Scan(
+			&studentID,
+			&usedAttemptsCount,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("scan one student attempts count: %w", err)
+		}
+
+		resStudentsAttemptsCount[studentID] = usedAttemptsCount
+	}
+
+	return resStudentsAttemptsCount, nil
+}
+
+func (pat *PracticeAttemptStorage) StartPracticeAttempt(practiceID, studentID int64) (int64, error) {
+	ctx := context.Background()
+	tx, err := pat.conn.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin practice attempt: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	// Сериализуем одновременные старты одного ученика до подсчёта попыток.
+	var practiceUserID int64
+	query := `
+		SELECT pu.id
+		FROM practice_users AS pu
+		JOIN practices AS p ON p.id = pu.practice_id
+		WHERE pu.practice_id = $1 AND pu.user_id = $2 AND p.deleted_at IS NULL
+		FOR UPDATE OF pu
+	`
+
+	err = tx.QueryRow(ctx, query, practiceID, studentID).Scan(&practiceUserID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("lock practice user: %w", err)
+	}
+
+	query = `
+		WITH active AS (
+			SELECT id
+			FROM practice_attempts
+			WHERE practice_user_id = $1 AND status = 'IN_PROGRESS'
+			  AND (expires_at IS NULL OR expires_at > statement_timestamp())
+		), created AS (
+			INSERT INTO practice_attempts (
+				practice_user_id, attempt_number, questions_order, started_at, expires_at
+			)
+			SELECT
+				pu.id,
+				attempts.next_number,
+				items.questions_order,
+				statement_timestamp(),
+				LEAST(
+					COALESCE(pu.access_end_time, p.end_time),
+					statement_timestamp() + ps.attempt_duration_min * INTERVAL '1 minute'
+				)
+			FROM practice_users AS pu
+			JOIN practices AS p ON p.id = pu.practice_id
+			JOIN practice_settings AS ps ON ps.practice_id = p.id
+			CROSS JOIN LATERAL (
+				SELECT COUNT(*) AS used, COALESCE(MAX(pa.attempt_number), 0) + 1 AS next_number
+				FROM practice_attempts AS pa
+				WHERE pa.practice_user_id = pu.id
+			) AS attempts
+			CROSS JOIN LATERAL (
+				SELECT array_agg(pi.id ORDER BY CASE WHEN ps.shuffle_questions THEN random() END, pi.serial_number) AS questions_order
+				FROM practice_items AS pi
+				WHERE pi.practice_id = p.id
+			) AS items
+			WHERE pu.id = $1 AND p.deleted_at IS NULL
+			  AND p.start_time <= statement_timestamp()
+			  AND (COALESCE(pu.access_end_time, p.end_time) IS NULL
+			       OR COALESCE(pu.access_end_time, p.end_time) > statement_timestamp())
+			  AND (ps.max_attempts IS NULL OR attempts.used < ps.max_attempts + pu.additional_attempts)
+			  AND (ps.attempt_duration_min IS NULL OR ps.attempt_duration_min > 0)
+			  AND items.questions_order IS NOT NULL
+			  AND NOT EXISTS (SELECT 1 FROM active)
+			RETURNING id
+		)
+		SELECT id FROM active
+		UNION ALL
+		SELECT id FROM created
+	`
+
+	var attemptID int64
+	err = tx.QueryRow(ctx, query, practiceUserID).Scan(&attemptID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("start practice attempt: %w", err)
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit practice attempt: %w", err)
+	}
+
+	return attemptID, nil
+}
+
+func (pat *PracticeAttemptStorage) SubmitExpiredPracticeAttempts(practiceID, studentID int64) error {
+	query := `
+		UPDATE practice_attempts AS pa
+		SET
+			status = 'SUBMITTED',
+			expires_at = LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time)),
+			submitted_at = LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time)),
+			updated_at = NOW(),
+			revision = pa.revision + 1
+		FROM practice_users AS pu
+		JOIN practices AS p ON p.id = pu.practice_id
+		WHERE pa.practice_user_id = pu.id AND pu.practice_id = $1 AND pu.user_id = $2
+		  AND p.deleted_at IS NULL AND pa.status = 'IN_PROGRESS'
+		  AND LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time)) <= NOW()
+	`
+
+	_, err := pat.conn.Exec(context.Background(), query, practiceID, studentID)
+	if err != nil {
+		return fmt.Errorf("submit expired practice attempts: %w", err)
+	}
+
+	return nil
+}
+
+func (pat *PracticeAttemptStorage) SavePracticeAnswers(
+	practiceID, studentID, practiceAttemptID, revision int64,
+	answers []dto.PracticeAnswerData,
+) (int64, error) {
+	ctx := context.Background()
+	tx, err := pat.conn.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin save practice answers: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	query := `
+		UPDATE practice_attempts AS pa
+		SET revision = pa.revision + 1, updated_at = NOW()
+		FROM practice_users AS pu
+		JOIN practices AS p ON p.id = pu.practice_id
+		WHERE pa.practice_user_id = pu.id AND pu.practice_id = $1 AND pu.user_id = $2
+		  AND pa.id = $3 AND pa.revision = $4 AND pa.status = 'IN_PROGRESS'
+		  AND p.deleted_at IS NULL AND p.start_time <= NOW()
+		  AND (pa.expires_at IS NULL OR pa.expires_at > NOW())
+		  AND (COALESCE(pu.access_end_time, p.end_time) IS NULL OR COALESCE(pu.access_end_time, p.end_time) > NOW())
+		RETURNING pa.revision
+	`
+
+	var newRevision int64
+	err = tx.QueryRow(ctx, query, practiceID, studentID, practiceAttemptID, revision).Scan(&newRevision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("update practice attempt revision: %w", err)
+	}
+
+	query = `
+		WITH incoming AS (
+			SELECT *
+			FROM jsonb_to_recordset($3::jsonb) AS a(
+				practice_item_id bigint, answer jsonb, media_object_ids text[]
+			)
+		), saved AS (
+			INSERT INTO practice_attempt_answers (practice_attempt_id, practice_item_id, answer)
+			SELECT pa.id, pi.id, a.answer
+			FROM incoming AS a
+			JOIN practice_items AS pi ON pi.id = a.practice_item_id AND pi.practice_id = $1
+			JOIN practice_attempts AS pa ON pa.id = $2 AND pi.id = ANY(pa.questions_order)
+			ON CONFLICT (practice_attempt_id, practice_item_id)
+			DO UPDATE SET answer = EXCLUDED.answer, updated_at = NOW()
+			RETURNING id, practice_item_id
+		), removed AS (
+			DELETE FROM practice_attempt_answer_medias AS m
+			USING saved AS s, incoming AS a
+			WHERE m.practice_attempt_answer_id = s.id
+			  AND s.practice_item_id = a.practice_item_id
+			  AND m.media_object_id <> ALL(COALESCE(a.media_object_ids, '{}'::text[]))
+		), added AS (
+			INSERT INTO practice_attempt_answer_medias (practice_attempt_answer_id, media_object_id)
+			SELECT s.id, unnest(a.media_object_ids)
+			FROM saved AS s
+			JOIN incoming AS a ON a.practice_item_id = s.practice_item_id
+			ON CONFLICT (practice_attempt_answer_id, media_object_id) DO NOTHING
+		)
+		SELECT COUNT(*) FROM saved
+	`
+
+	var saved int
+	err = tx.QueryRow(ctx, query, practiceID, practiceAttemptID, answers).Scan(&saved)
+	if err != nil {
+		return 0, fmt.Errorf("save practice answers: %w", err)
+	}
+	if saved != len(answers) {
+		return 0, nil
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit practice answers: %w", err)
+	}
+
+	return newRevision, nil
+}
+
+func (pat *PracticeAttemptStorage) SubmitPracticeAttempt(
+	practiceID, studentID, practiceAttemptID, revision int64,
+) (bool, error) {
+	query := `
+		UPDATE practice_attempts AS pa
+		SET
+			status = 'SUBMITTED',
+			submitted_at = NOW(),
+			updated_at = NOW(),
+			revision = pa.revision + 1
+		FROM practice_users AS pu
+		JOIN practices AS p ON p.id = pu.practice_id
+		WHERE pa.practice_user_id = pu.id AND pu.practice_id = $1 AND pu.user_id = $2
+		  AND pa.id = $3 AND pa.revision = $4 AND pa.status = 'IN_PROGRESS'
+		  AND p.deleted_at IS NULL AND p.start_time <= NOW()
+		  AND (pa.expires_at IS NULL OR pa.expires_at > NOW())
+		  AND (COALESCE(pu.access_end_time, p.end_time) IS NULL OR COALESCE(pu.access_end_time, p.end_time) > NOW())
+	`
+
+	result, err := pat.conn.Exec(context.Background(), query, practiceID, studentID, practiceAttemptID, revision)
+	if err != nil {
+		return false, fmt.Errorf("submit practice attempt: %w", err)
+	}
+
+	return result.RowsAffected() == 1, nil
+}
+
+func (pat *PracticeAttemptStorage) GetMyPracticeAttempts(
+	practiceID, studentID int64,
+) ([]dto.PracticeAttempt, error) {
+	var resAttempts []dto.PracticeAttempt
+	query := `
+		SELECT
+			pa.id,
+			pa.practice_user_id,
+			pu.user_id,
+			pa.status,
+			pa.attempt_number,
+			pa.started_at,
+			CASE WHEN pa.status = 'IN_PROGRESS'
+				THEN LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time))
+				ELSE pa.expires_at
+			END,
+			pa.submitted_at,
+			pa.checked_at,
+			pa.revision,
+			CASE WHEN ps.show_result AND pa.status = 'CHECKED' THEN pa.score END,
+			CASE WHEN pa.status = 'RETURNED' OR (ps.show_result AND pa.status = 'CHECKED') THEN pa.comment END
+		FROM practice_attempts AS pa
+		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
+		JOIN practices AS p ON p.id = pu.practice_id
+		JOIN practice_settings AS ps ON ps.practice_id = p.id
+		WHERE pu.practice_id = $1 AND pu.user_id = $2 AND p.deleted_at IS NULL
+		ORDER BY pa.attempt_number DESC
+	`
+
+	rows, err := pat.conn.Query(context.Background(), query, practiceID, studentID)
+	if err != nil {
+		return nil, fmt.Errorf("get my practice attempts: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var oneAttempt dto.PracticeAttempt
+		err = rows.Scan(
+			&oneAttempt.ID,
+			&oneAttempt.PracticeUserID,
+			&oneAttempt.StudentID,
+			&oneAttempt.Status,
+			&oneAttempt.AttemptNumber,
+			&oneAttempt.StartedAt,
+			&oneAttempt.ExpiresAt,
+			&oneAttempt.SubmittedAt,
+			&oneAttempt.CheckedAt,
+			&oneAttempt.Revision,
+			&oneAttempt.Score,
+			&oneAttempt.Comment,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("scan one practice attempt: %w", err)
+		}
+
+		resAttempts = append(resAttempts, oneAttempt)
+	}
+
+	return resAttempts, nil
+}
+
+func (pat *PracticeAttemptStorage) GetPracticeAttempt(
+	practiceID, studentID int64,
+	practiceAttemptID *int64,
+) (*dto.PracticeAttempt, int64, error) {
+	var attempt dto.PracticeAttempt
+	var tutorID int64
+	query := `
+		SELECT
+			p.tutor_id,
+			pa.id,
+			pa.practice_user_id,
+			pu.user_id,
+			pa.status,
+			pa.attempt_number,
+			pa.questions_order,
+			pa.started_at,
+			CASE WHEN pa.status = 'IN_PROGRESS'
+				THEN LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time))
+				ELSE pa.expires_at
+			END,
+			pa.submitted_at,
+			pa.checked_at,
+			pa.revision,
+			CASE WHEN ps.show_result AND pa.status = 'CHECKED' THEN pa.score END,
+			CASE WHEN pa.status = 'RETURNED' OR (ps.show_result AND pa.status = 'CHECKED') THEN pa.comment END,
+			(
+				SELECT jsonb_agg(jsonb_build_object(
+					'id', a.id,
+					'practice_item_id', a.practice_item_id,
+					'practice_attempt_id', a.practice_attempt_id,
+					'answer', a.answer,
+					'score', CASE WHEN ps.show_result AND pa.status = 'CHECKED' THEN a.score END,
+					'review_comment', CASE WHEN pa.status = 'RETURNED' OR (ps.show_result AND pa.status = 'CHECKED') THEN a.review_comment END,
+					'practice_attempt_answer_medias', (
+						SELECT jsonb_agg(jsonb_build_object(
+							'id', m.id,
+							'practice_attempt_answer_id', m.practice_attempt_answer_id,
+							'media_object_id', m.media_object_id
+						) ORDER BY m.id)
+						FROM practice_attempt_answer_medias AS m
+						WHERE m.practice_attempt_answer_id = a.id
+					)
+				) ORDER BY array_position(pa.questions_order, a.practice_item_id))
+				FROM practice_attempt_answers AS a
+				WHERE a.practice_attempt_id = pa.id
+			)
+		FROM practice_attempts AS pa
+		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
+		JOIN practices AS p ON p.id = pu.practice_id
+		JOIN practice_settings AS ps ON ps.practice_id = p.id
+		WHERE pu.practice_id = $1 AND pu.user_id = $2 AND p.deleted_at IS NULL
+		  AND (pa.id = $3 OR ($3::bigint IS NULL AND pa.status = 'IN_PROGRESS'))
+		  AND (pa.status <> 'IN_PROGRESS' OR (
+			  p.start_time <= NOW()
+			  AND (pa.expires_at IS NULL OR pa.expires_at > NOW())
+			  AND (COALESCE(pu.access_end_time, p.end_time) IS NULL OR COALESCE(pu.access_end_time, p.end_time) > NOW())
+		  ))
+		ORDER BY pa.attempt_number DESC
+		LIMIT 1
+	`
+
+	err := pat.conn.QueryRow(context.Background(), query, practiceID, studentID, practiceAttemptID).Scan(
+		&tutorID,
+		&attempt.ID,
+		&attempt.PracticeUserID,
+		&attempt.StudentID,
+		&attempt.Status,
+		&attempt.AttemptNumber,
+		&attempt.QuestionsOrder,
+		&attempt.StartedAt,
+		&attempt.ExpiresAt,
+		&attempt.SubmittedAt,
+		&attempt.CheckedAt,
+		&attempt.Revision,
+		&attempt.Score,
+		&attempt.Comment,
+		&attempt.PracticeAttemptAnswers,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("get practice attempt: %w", err)
+	}
+
+	return &attempt, tutorID, nil
+}

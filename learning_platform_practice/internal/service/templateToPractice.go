@@ -16,11 +16,11 @@ type TemplateToPracticeStorage interface {
 }
 
 type TemplateToPracticeBaseService interface {
-	GetPracticeById(practiceID, tutorID int64) (*dto.Practice, error)
+	GetPracticeByID(practiceID, tutorID int64) (*dto.Practice, error)
 }
 
 type TemplateToPracticeTemplateService interface {
-	GetPracticeTemplateById(templateID, tutorID int64) (*dto.PracticeTemplate, error)
+	GetPracticeTemplateByID(templateID, tutorID int64) (*dto.PracticeTemplate, error)
 }
 
 func NewTemplateToPracticeService(
@@ -41,7 +41,7 @@ func (tp *TemplateToPracticeService) CreatePracticeFromTemplate(templateID, tuto
 		return nil, err
 	}
 
-	return tp.practiceService.GetPracticeById(practiceID, tutorID)
+	return tp.practiceService.GetPracticeByID(practiceID, tutorID)
 }
 
 func (tp *TemplateToPracticeService) SavePracticeAsTemplate(practiceID, tutorID int64) (*dto.PracticeTemplate, error) {
@@ -50,5 +50,5 @@ func (tp *TemplateToPracticeService) SavePracticeAsTemplate(practiceID, tutorID 
 		return nil, err
 	}
 
-	return tp.templateService.GetPracticeTemplateById(templateID, tutorID)
+	return tp.templateService.GetPracticeTemplateByID(templateID, tutorID)
 }
