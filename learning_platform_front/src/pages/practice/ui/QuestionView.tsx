@@ -11,6 +11,7 @@ import { NativeSelect } from "@/shared/ui/NativeSelect"
 import { Textarea } from "@/shared/ui/Textarea"
 
 type Props = {
+    className?: string
     kind: Kind
     content: Record<string, unknown>
     preview?: boolean
@@ -172,6 +173,7 @@ function Order({
 }
 
 export function QuestionView({
+    className,
     kind,
     content,
     preview = false,
@@ -202,7 +204,7 @@ export function QuestionView({
     const single = kind === "SELECT_ONE"
     const Mark = single ? Circle : Square
     return (
-        <div className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]">
+        <div className={cn("min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]", className)}>
             {!text.trim() ? (
                 <p className="text-muted-foreground">{t("practice.emptyPreview")}</p>
             ) : isGap(kind) ? (

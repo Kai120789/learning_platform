@@ -43,6 +43,7 @@ type Props = {
     hint: string
     disabled?: boolean
     onMove: (to: number) => void
+    cardHint?: string
     onClick?: () => void
     children: ReactNode
     className?: string
@@ -55,17 +56,17 @@ export function ReorderHandle({
     hint,
     disabled,
     onMove,
+    cardHint,
     onClick,
     children,
     className,
 }: Props) {
     const [drag, setDrag] = useState<Drag | null>(null)
-    const dragged = useRef(false)
     const cancel = useRef<(() => void) | null>(null)
     useEffect(() => () => cancel.current?.(), [disabled, index, total])
 
-    function start(event: ReactPointerEvent<HTMLButtonElement>) {
-        const handle: HTMLButtonElement = event.currentTarget
+    function start(event: ReactPointerEvent<HTMLElement>) {
+        const handle: HTMLElement = event.currentTarget
         if (!event.isPrimary || event.button !== 0 || cancel.current || handle.matches(":disabled")) return
         const card = handle.closest<HTMLElement>("[data-reorder-row]")
         const list = card?.parentElement
@@ -81,7 +82,7 @@ export function ReorderHandle({
         let y = clientY
         let frame = 0
         let painted: Drag | undefined
-        dragged.current = false
+        let dragged = false
         handle.setPointerCapture(pointerId)
 
         function update() {
@@ -124,8 +125,8 @@ export function ReorderHandle({
                 if (e.pointerId !== pointerId) return
                 x = e.clientX
                 y = e.clientY
-                if (!dragged.current && Math.hypot(x - clientX, y - clientY) < 5) return
-                dragged.current = true
+                if (!dragged && Math.hypot(x - clientX, y - clientY) < 5) return
+                dragged = true
                 if (!frame) frame = requestAnimationFrame(update)
             },
             { signal },
@@ -140,7 +141,7 @@ export function ReorderHandle({
                         ? painted.drop
                         : dropAt(rows, index, e.clientX, e.clientY, margin)
                 stop()
-                if (dragged.current && drop && !handle.matches(":disabled")) onMove(drop.index)
+                if (dragged && drop && !handle.matches(":disabled")) onMove(drop.index)
             },
             { signal },
         )
@@ -150,7 +151,7 @@ export function ReorderHandle({
         window.addEventListener(
             "scroll",
             () => {
-                if (dragged.current && !frame) frame = requestAnimationFrame(update)
+                if (dragged && !frame) frame = requestAnimationFrame(update)
             },
             { signal, capture: true },
         )
@@ -169,22 +170,42 @@ export function ReorderHandle({
 
     return (
         <>
+            {cardHint && !disabled && total > 1 && (
+                <div
+                    aria-hidden="true"
+                    title={cardHint}
+                    onPointerDown={start}
+                    className={cn(
+                        "peer/card pointer-events-auto absolute inset-0 -z-10 touch-none cursor-grab select-none rounded-xl hover:ring-1 hover:ring-primary/40 active:cursor-grabbing",
+                        drag && "bg-accent/30 ring-2 ring-primary/60 hover:ring-2 hover:ring-primary/60",
+                    )}
+                />
+            )}
+            {cardHint && total > 1 && (
+                <GripVertical
+                    aria-hidden="true"
+                    className={cn(
+                        "pointer-events-none -ml-1 -mr-1 size-4 shrink-0 text-muted-foreground/70 transition-colors peer-hover/card:text-primary",
+                        drag && "text-primary",
+                        disabled && "invisible",
+                    )}
+                />
+            )}
             <button
                 type="button"
                 className={cn(
-                    "touch-none cursor-grab select-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing disabled:cursor-default",
+                    "select-none outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
+                    cardHint ? "cursor-pointer" : "touch-none cursor-grab active:cursor-grabbing",
                     className,
-                    drag &&
-                        "bg-accent text-accent-foreground ring-2 ring-primary/60 hover:bg-accent hover:ring-2 hover:ring-primary/60",
+                    !cardHint &&
+                        drag &&
+                            "bg-accent text-accent-foreground ring-2 ring-primary/60 hover:bg-accent hover:ring-2 hover:ring-primary/60",
                 )}
                 title={hint}
                 aria-label={label}
                 disabled={disabled || total < 2}
-                onPointerDown={start}
-                onClick={(event) => {
-                    if (event.detail && dragged.current) return
-                    onClick?.()
-                }}
+                onPointerDown={cardHint ? undefined : start}
+                onClick={onClick}
                 onKeyDown={(event) => {
                     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
                     event.preventDefault()

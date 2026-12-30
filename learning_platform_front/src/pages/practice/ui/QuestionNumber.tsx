@@ -31,7 +31,8 @@ export function QuestionNumber({ index, total, preview, disabled, onMove }: Prop
                 total={total}
                 label={title}
                 hint={t("practice.moveHint")}
-                className={cn(badge, "relative hover:ring-1 hover:ring-primary/40 before:absolute before:-inset-1")}
+                cardHint={t("practice.dragQuestion")}
+                className={cn(badge, "hover:ring-1 hover:ring-primary/40")}
                 disabled={disabled}
                 onMove={onMove}
                 onClick={() => setValue(String(index + 1))}

@@ -145,6 +145,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
     const total = items.reduce((sum, item) => sum + (item.max_score ?? 0), 0)
     const outline = items.length >= 4
     const locked = busy || loading || !!order
+    const reorderable = !preview && !started && !locked && items.length > 1
     async function run(action: () => Promise<unknown>, refresh = true) {
         if (locked) return
         setBusy(true)
@@ -410,11 +411,17 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                     aria-label={i + 1 + ". " + t("practice." + item.type)}
                                     className={cn(
                                         "min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5",
+                                        reorderable && "relative isolate",
                                         order?.moved === item.id && "border-primary/60 ring-2 ring-primary/15",
                                     )}
                                     key={item.id}
                                 >
-                                    <div className="mb-4 flex min-h-8 items-center gap-2 sm:gap-3">
+                                    <div
+                                        className={cn(
+                                            "mb-4 flex min-h-8 items-center gap-2 sm:gap-3",
+                                            reorderable && "pointer-events-none [&>button]:pointer-events-auto",
+                                        )}
+                                    >
                                         <QuestionNumber
                                             index={i}
                                             total={items.length}
@@ -423,20 +430,20 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                             onMove={(to) => move(i, to)}
                                         />
                                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-                                            <h3 className="flex items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">
+                                            <h3 className="pointer-events-auto flex items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">
                                                 {item.type === "THEORY" && (
                                                     <QuestionIcon kind={item.type} className="text-muted-foreground" />
                                                 )}
                                                 {t("practice." + item.type)}
                                             </h3>
                                             {item.max_score != null && (
-                                                <span className="num text-[13px] text-muted-foreground">
+                                                <span className="pointer-events-auto num text-[13px] text-muted-foreground">
                                                     {t("practice.points", { count: item.max_score })}
                                                 </span>
                                             )}
                                         </div>
                                         {!preview && !started && (
-                                            <div className="flex shrink-0 items-center">
+                                            <div className="pointer-events-auto flex shrink-0 items-center">
                                                 <Button
                                                     size="icon-sm"
                                                     variant="ghost"
@@ -484,8 +491,13 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                             </div>
                                         )}
                                     </div>
-                                    <QuestionView kind={item.type} content={item.content} preview={preview} />
-                                    <div className="mt-3 flex flex-wrap gap-3 text-sm empty:hidden">
+                                    <QuestionView
+                                        kind={item.type}
+                                        content={item.content}
+                                        preview={preview}
+                                        className={reorderable ? "pointer-events-none [&>*]:pointer-events-auto [&>p]:w-fit" : undefined}
+                                    />
+                                    <div className="mt-3 flex w-fit flex-wrap gap-3 text-sm empty:hidden">
                                         {mediaIDs(item).map((id, i) => (
                                             <a
                                                 key={id}
