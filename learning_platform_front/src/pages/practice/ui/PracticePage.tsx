@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import {
     ClipboardCheck,
@@ -15,11 +15,18 @@ import {
 } from "lucide-react"
 import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
 import { useCanEdit } from "@/entities/user"
-import { listPath, practiceApi, type Practice, type Preview } from "@/entities/practice/api"
+import {
+    listPath,
+    practiceApi,
+    type PendingAttempt,
+    type Practice,
+    type Preview,
+} from "@/entities/practice/api"
 import { usePractice } from "@/entities/practice/usePractice"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
+import { PendingAttempts } from "./TutorAttempts"
 import { PracticeStatus } from "./PracticeStatus"
 import { SegmentedControl } from "@/shared/ui/SegmentedControl"
 import { cn } from "@/shared/lib/utils"
@@ -43,11 +50,65 @@ function canAttempt(row: Preview) {
 
 export default function PracticePage() {
     const canEdit = useCanEdit()
-    const [params] = useSearchParams()
+    const { t } = useTranslation()
+    const [params, setParams] = useSearchParams()
     const template = canEdit && params.has("template")
-    return <List key={canEdit ? "tutor" + template : "student"} canEdit={canEdit} template={template} />
+    const pending = canEdit && !template && params.has("pending")
+    const queue = usePractice<PendingAttempt[] | null>(canEdit ? "/attempt/pending" : null)
+    const active = pending ? "pending" : template ? "templates" : "practices"
+    const tabs = (
+        <SegmentedControl
+            ariaLabel={t("practice.library")}
+            value={active}
+            options={[
+                { value: "practices", label: t("practice.practices") },
+                { value: "templates", label: t("practice.templates") },
+                {
+                    value: "pending",
+                    label: t("tutorAttempts.pending") + (queue.data?.length ? " · " + queue.data.length : ""),
+                },
+            ]}
+            onChange={(v) => {
+                if (v === active) return
+                if (v === "pending") queue.reload()
+                const next = new URLSearchParams()
+                if (v === "templates") next.set("template", "1")
+                if (v === "pending") next.set("pending", "1")
+                if (params.get("view") === "grid") next.set("view", "grid")
+                setParams(next)
+            }}
+            className="max-w-full self-start overflow-x-auto md:self-auto max-sm:[&_button]:px-2 max-sm:[&_button]:text-xs"
+        />
+    )
+    if (pending)
+        return (
+            <PageContainer>
+                <PageHeader title={t("practice.practices")} description={t("tutorAttempts.intro")} />
+                <PendingAttempts tabs={tabs} queue={queue} />
+            </PageContainer>
+        )
+    return (
+        <List
+            key={canEdit ? active : "student"}
+            canEdit={canEdit}
+            template={template}
+            tabs={tabs}
+            reloadQueue={queue.reload}
+        />
+    )
 }
-function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
+
+function List({
+    canEdit,
+    template,
+    tabs,
+    reloadQueue,
+}: {
+    canEdit: boolean
+    template: boolean
+    tabs: ReactNode
+    reloadQueue: () => void
+}) {
     const { t, i18n } = useTranslation()
     const navigate = useNavigate()
     const confirm = useConfirm()
@@ -95,6 +156,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
             await practiceApi.removeMany(template, selected)
             setSelected([])
             reload()
+            if (!template) reloadQueue()
         } catch {
             setError(true)
         } finally {
@@ -135,24 +197,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                         className="self-start max-[360px]:[&_button]:px-2"
                     />
                 )}
-                {canEdit && (
-                    <SegmentedControl
-                        ariaLabel={t("practice.library")}
-                        value={template ? "templates" : "practices"}
-                        options={[
-                            { value: "practices", label: t("practice.practices") },
-                            { value: "templates", label: t("practice.templates") },
-                        ]}
-                        onChange={(v) => {
-                            if ((v === "templates") === template) return
-                            const next = new URLSearchParams()
-                            if (v === "templates") next.set("template", "1")
-                            if (grid) next.set("view", "grid")
-                            setParams(next)
-                        }}
-                        className="self-start md:self-auto"
-                    />
-                )}
+                {canEdit && tabs}
                 <div className="flex items-center gap-3">
                     {selected.length > 0 ? (
                         <div className="flex h-9 items-center gap-2" aria-live="polite">

@@ -173,7 +173,7 @@ export function StudentHome() {
                             <h2 className="text-[15px] font-semibold">{t("practice.practices")}</h2>
                             <Link to={getRoutePractice()} className="text-sm font-medium text-primary hover:underline">{t("interface.home.student.seeAll")}</Link>
                         </header>
-                        <PracticeList mode="student" />
+                        <PracticeList />
                     </section>
 
                     <section className="rounded-xl border border-border bg-card p-5">

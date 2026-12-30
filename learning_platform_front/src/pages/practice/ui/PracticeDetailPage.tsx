@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
     Ellipsis,
+    LoaderCircle,
+    X,
     ListOrdered,
     LockKeyhole,
     RotateCcw,
@@ -31,9 +33,11 @@ import {
     type Item,
     type Practice,
 } from "@/entities/practice/api"
+import { moveEntry } from "@/entities/practice/questions"
 import { usePractice } from "@/entities/practice/usePractice"
 import { getMediaObjectUrl } from "@/shared/lib/mediaObjectUrl"
 import { Button } from "@/shared/ui/button"
+import { buttonVariants } from "@/shared/ui/buttonVariants"
 import { useConfirm } from "@/shared/ui/confirmContext"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
 import { PracticeAccess } from "./PracticeAccess"
@@ -49,6 +53,7 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
 } from "@/shared/ui/DropdownMenu"
+import { TutorAttempts } from "./TutorAttempts"
 import { StudentPractice } from "./StudentPractice"
 import { CreatePracticeDialog } from "./CreatePracticeDialog"
 import { PracticeOptions } from "./PracticeOptions"
@@ -59,6 +64,13 @@ export default function PracticeDetailPage() {
     const [params] = useSearchParams()
     const template = params.has("template")
     const canEdit = useCanEdit()
+    if (canEdit && !template && (params.has("attempts") || params.has("attempt"))) {
+        return (
+            <PageContainer>
+                <TutorAttempts key={id} id={id} />
+            </PageContainer>
+        )
+    }
     return (
         <PageContainer>
             {canEdit ? (
@@ -83,19 +95,18 @@ function Editor({ id, template }: { id: number; template: boolean }) {
     const [reset, setReset] = useState(0)
     const [preview, setPreview] = useState(false)
     const [busy, setBusy] = useState(false)
-    const [error, setError] = useState(false)
+    const [error, setError] = useState<"practice.failure" | "practice.orderNotSaved" | null>(null)
+    const [order, setOrder] = useState<{ source: Practice; items: Item[]; moved: number } | null>(null)
     useEffect(() => {
         if (template || started) return
         window.addEventListener("focus", checkAttempts)
         return () => window.removeEventListener("focus", checkAttempts)
     }, [checkAttempts, template, started])
-    const movedId = useRef<number | null>(null)
     const jump = useRef<number | null>(null)
     useEffect(() => {
-        if (movedId.current === null) return
-        const id = movedId.current
+        if (!order) return
+        const id = order.moved
         const card = document.getElementById("question-" + id)
-        movedId.current = null
         if (!card) return
         jump.current = null
         const top = card.getBoundingClientRect().top
@@ -103,7 +114,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
             jump.current = id
             card.scrollIntoView({ block: "start" })
         }
-    }, [row])
+    }, [order])
     const back = (
         <Link className="text-sm text-accent-foreground" to={getRoutePractice(template)}>
             {t("practice.back")}
@@ -117,20 +128,33 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 <ErrorState onRetry={reload} />
             </>
         )
-    const items = (template ? row.practice_template_items : row.practice_items) ?? []
+    const savedItems = (template ? row.practice_template_items : row.practice_items) ?? []
+    // A successful PATCH can leave the order unchanged if someone just started an attempt.
+    if (order && order.source !== row) {
+        setOrder(null)
+        if (
+            order.items.length !== savedItems.length ||
+            order.items.some((item, i) => item.id !== savedItems[i]?.id)
+        ) {
+            setError("practice.orderNotSaved")
+            if (!template) checkAttempts()
+        }
+    }
+    const items = order?.items ?? savedItems
     const settings = row.practice_settings
     const total = items.reduce((sum, item) => sum + (item.max_score ?? 0), 0)
     const outline = items.length >= 4
-    const locked = busy || loading
+    const locked = busy || loading || !!order
     async function run(action: () => Promise<unknown>, refresh = true) {
         if (locked) return
         setBusy(true)
-        setError(false)
+        setError(null)
         try {
             await action()
             if (refresh) reload()
         } catch {
-            setError(true)
+            setError("practice.failure")
+            setOrder(null)
             checkAttempts()
         } finally {
             setBusy(false)
@@ -161,13 +185,11 @@ function Editor({ id, template }: { id: number; template: boolean }) {
         }, false)
     }
     function move(i: number, to: number) {
-        if (locked || started || i === to || to < 0 || to >= items.length) return
-        const ids = items.map((x) => x.id)
-        const [moved] = ids.splice(i, 1)
-        ids.splice(to, 0, moved)
+        if (!row || locked || started || i === to || to < 0 || to >= items.length) return
+        const next = moveEntry(items, i, to)
         return run(async () => {
-            await practiceApi.reorder(path, template, ids)
-            movedId.current = moved
+            setOrder({ source: row, items: next, moved: items[i].id })
+            await practiceApi.reorder(path, template, next.map((item) => item.id))
         })
     }
     return (
@@ -188,8 +210,16 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                     { label: row.title },
                 ]}
                 actions={
-                    <>
-                        {!template && !preview && <PracticeAccess row={row} />}
+                    <div className="contents" inert={!!order}>
+                        {!template && !preview && (
+                            <>
+                                <PracticeAccess row={row} />
+                                <Link to="?attempts=1" className={buttonVariants({ variant: "outline" })}>
+                                    <ClipboardList />
+                                    {t("practice.attempts")}
+                                </Link>
+                            </>
+                        )}
                         {template && !preview && (
                             <Button
                                 className="max-sm:px-3"
@@ -236,7 +266,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                 </DropdownMenuItem>
                             </More>
                         )}
-                    </>
+                    </div>
                 }
             />
             {!preview && !template && settings && (
@@ -289,15 +319,32 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                             </div>
                         ))}
                     </div>
-                    <div className="grid grid-cols-2 gap-2 xl:flex">
+                    <div className="grid grid-cols-2 gap-2 xl:flex" inert={!!order}>
                         <PracticeOptions row={row} reload={reload} />
                     </div>
                 </div>
             )}
-            {error && (
-                <p role="alert" className="text-sm text-destructive">
-                    {t("practice.failure")}
-                </p>
+            {(order || error) && (
+                <div
+                    role={order ? "status" : "alert"}
+                    className={cn(
+                        "fixed bottom-6 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-xl border bg-popover px-4 py-3 text-sm font-medium shadow-lift",
+                        order ? "pointer-events-none text-popover-foreground" : "text-destructive",
+                    )}
+                >
+                    {order && <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary" />}
+                    {t(error ?? "practice.savingOrder")}
+                    {!order && (
+                        <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t("v2.common.close")}
+                            onClick={() => setError(null)}
+                        >
+                            <X />
+                        </Button>
+                    )}
+                </div>
             )}
 
             <div className="space-y-4">
@@ -354,13 +401,17 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                         )}
                     >
                         {outline && <Outline items={items} jump={jump} key={"outline-" + preview + reset} />}
-                        <ol className="min-w-0 space-y-4" key={String(preview) + reset}>
+                        <ol aria-busy={!!order} className="min-w-0 space-y-4" key={String(preview) + reset}>
                             {items.map((item, i) => (
                                 <li
+                                    data-reorder-row
                                     id={"question-" + item.id}
                                     tabIndex={-1}
                                     aria-label={i + 1 + ". " + t("practice." + item.type)}
-                                    className="min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+                                    className={cn(
+                                        "min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5",
+                                        order?.moved === item.id && "border-primary/60 ring-2 ring-primary/15",
+                                    )}
                                     key={item.id}
                                 >
                                     <div className="mb-4 flex min-h-8 items-center gap-2 sm:gap-3">

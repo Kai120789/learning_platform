@@ -3,6 +3,13 @@ import type { Draft, Item, Kind } from "./api"
 export const marker = "___"
 export const isGap = (kind: Kind) => kind === "FILL_GAPS_SELECT" || kind === "FILL_GAPS_INPUT"
 
+export function moveEntry<T>(entries: T[], from: number, to: number) {
+    const next = [...entries]
+    const [entry] = next.splice(from, 1)
+    next.splice(to, 0, entry)
+    return next
+}
+
 export function readPairs(content: Record<string, unknown>) {
     return Array.isArray(content.pairs)
         ? content.pairs.map((row) =>

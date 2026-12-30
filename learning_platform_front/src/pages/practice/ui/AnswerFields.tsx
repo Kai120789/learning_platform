@@ -1,9 +1,11 @@
 import { useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { Plus, X } from "lucide-react"
+import { GripVertical, Plus, X } from "lucide-react"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { cn } from "@/shared/lib/utils"
+import { ReorderHandle } from "./ReorderHandle"
+import { moveEntry } from "@/entities/practice/questions"
 import type { Kind } from "@/entities/practice/api"
 
 export function AnswerFields({
@@ -40,7 +42,7 @@ export function AnswerFields({
                 )}
             </p>
             {options.map((opt, i) => (
-                <div key={i} className="relative">
+                <div key={i} data-reorder-row={order ? "" : undefined} className="relative">
                     <Input
                         required
                         pattern=".*\S.*"
@@ -55,13 +57,25 @@ export function AnswerFields({
                         }}
                         value={opt}
                         placeholder={t("practice.option") + " " + (i + 1)}
-                        className={cn("px-10", !order && correct.includes(i) && "border-primary/40 bg-accent/50")}
+                        className={cn(
+                            "px-10",
+                            order && "pl-14",
+                            !order && correct.includes(i) && "border-primary/40 bg-accent/50",
+                        )}
                         onChange={(e) => setOptions(options.map((v, j) => (j === i ? e.target.value : v)))}
                     />
                     {order ? (
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                        <ReorderHandle
+                            index={i}
+                            total={options.length}
+                            label={t("practice.dragEntry", { number: i + 1 })}
+                            hint={t("practice.dragEntryHint")}
+                            onMove={(to) => setOptions(moveEntry(options, i, to))}
+                            className="num absolute left-1 top-1/2 flex h-8 w-11 -translate-y-1/2 items-center justify-center gap-1 rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        >
+                            <GripVertical className="size-4 shrink-0" />
                             {i + 1}.
-                        </span>
+                        </ReorderHandle>
                     ) : (
                         <input
                             className="absolute left-3 top-1/2 size-4 -translate-y-1/2 cursor-pointer accent-primary"

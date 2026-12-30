@@ -1,8 +1,9 @@
 import { Fragment, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowDown, ArrowUp, Check, ChevronDown, Circle, Mic, Square } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, ChevronDown, Circle, GripVertical, Mic, Square } from "lucide-react"
 import type { Answer, Kind } from "@/entities/practice/api"
-import { isGap, marker, readGaps, readPairs } from "@/entities/practice/questions"
+import { ReorderHandle } from "./ReorderHandle"
+import { isGap, marker, moveEntry, readGaps, readPairs } from "@/entities/practice/questions"
 import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
@@ -36,7 +37,9 @@ function GapText({ kind, content, preview, readOnly, activeGap, onGapFocus, answ
             {String(content.text)
                 .split(marker)
                 .map((part, i) => {
-                    const row = Array.isArray(content.gapOptions) ? (content.gapOptions[i] as string[]) : gaps[i]
+                    const row = Array.isArray(content.gapOptions)
+                        ? (content.gapOptions[i] as string[])
+                        : gaps[i]
                     const number = t("practice.gap") + " " + (i + 1)
                     const options = row?.filter((v) => v.trim()).sort((a, b) => a.localeCompare(b))
                     return (
@@ -99,13 +102,6 @@ function GapText({ kind, content, preview, readOnly, activeGap, onGapFocus, answ
     )
 }
 
-function move<T>(list: T[], i: number, step: number) {
-    const next = [...list]
-    next[i] = list[i + step]
-    next[i + step] = list[i]
-    return next
-}
-
 function Order({
     options,
     preview,
@@ -115,12 +111,40 @@ function Order({
     const { t } = useTranslation()
     const [trial, setTrial] = useState(() => options.map((_, i) => i).reverse())
     const order = onAnswer ? (answer?.order ?? options) : preview ? trial.map((i) => options[i]) : options
+    function move(from: number, to: number) {
+        if (onAnswer) onAnswer({ order: moveEntry(order, from, to) })
+        else setTrial(moveEntry(trial, from, to))
+    }
     return (
         <ol className="space-y-2">
             {order.map((value, i) => (
-                <li className="flex items-center gap-3 rounded-lg border px-3 py-2" key={i}>
-                    <span className="num text-sm text-muted-foreground">{i + 1}.</span>
-                    <span className="min-w-0 flex-1">{value}</span>
+                <li
+                    data-reorder-row
+                    className={cn(
+                        "flex items-center rounded-lg border",
+                        preview ? "gap-1 pr-1.5" : "gap-3 px-3 py-2",
+                    )}
+                    key={i}
+                >
+                    {preview ? (
+                        <ReorderHandle
+                            index={i}
+                            total={order.length}
+                            label={t("practice.dragEntry", { number: i + 1 }) + " · " + value}
+                            hint={t("practice.dragEntryHint")}
+                            onMove={(to) => move(i, to)}
+                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 self-stretch rounded-lg px-2 py-2 text-left hover:bg-accent/60"
+                        >
+                            <GripVertical className="size-4 shrink-0 opacity-60" />
+                            <span className="num opacity-75">{i + 1}.</span>
+                            <span className="min-w-0 flex-1">{value}</span>
+                        </ReorderHandle>
+                    ) : (
+                        <>
+                            <span className="num text-sm text-muted-foreground">{i + 1}.</span>
+                            <span className="min-w-0 flex-1">{value}</span>
+                        </>
+                    )}
                     {preview && (
                         <span className="flex">
                             {([-1, 1] as const).map((step) => {
@@ -133,10 +157,7 @@ function Order({
                                         variant="ghost"
                                         aria-label={t(step === 1 ? "practice.down" : "practice.up")}
                                         disabled={order[i + step] === undefined}
-                                        onClick={() => {
-                                            if (onAnswer) onAnswer({ order: move(order, i, step) })
-                                            else setTrial(move(trial, i, step))
-                                        }}
+                                        onClick={() => move(i, i + step)}
                                     >
                                         <Icon />
                                     </Button>
@@ -390,7 +411,9 @@ export function QuestionView({
                             aria-pressed={onAnswer ? answer?.value === n : selected.includes(n)}
                             className="w-full"
                             variant={
-                                (onAnswer ? answer?.value === n : selected.includes(n)) ? "default" : "outline"
+                                (onAnswer ? answer?.value === n : selected.includes(n))
+                                    ? "default"
+                                    : "outline"
                             }
                             onClick={() => setSelected([n])}
                         >

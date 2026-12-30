@@ -78,7 +78,17 @@ export type Answer = {
     filenames?: string[]
 }
 export type Draft = { practice_item_id: number; answer: Answer; media_object_ids: string[] }
+export type PendingAttempt = {
+    practice_attempt_id: number
+    practice_id: number
+    practice_title: string
+    student_id: number
+    attempt_number: number
+    submitted_at: string | null
+}
 export type Attempt = {
+    student_id: number | null
+    checked_at: string | null
     id: number
     status: NonNullable<Preview["last_attempt_status"]>
     attempt_number: number

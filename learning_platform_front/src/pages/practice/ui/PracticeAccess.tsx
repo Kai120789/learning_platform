@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 import { format } from "date-fns"
 import { CalendarClock, ChevronLeft, Plus, Search, UserRoundMinus, UserRoundPlus, Users, X } from "lucide-react"
 import { practiceApi, type Access, type Practice } from "@/entities/practice/api"
@@ -278,9 +279,9 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                                             checked && !student && "bg-accent",
                                         )}
                                     >
-                                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                                        <div className="flex min-w-0 flex-1 items-center gap-3">
                                             <Checkbox
-                                                aria-label={name(id)}
+                                                id={"practice-student-" + id}
                                                 checked={checked}
                                                 disabled={busy || (adding && (!!student || inGroup.has(id)))}
                                                 onCheckedChange={(v) =>
@@ -296,18 +297,28 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                                                     .map((s) => s[0])
                                                     .join("")}
                                             </span>
-                                            <span className="min-w-0">
-                                                <span className="block break-words font-medium">{name(id)}</span>
+                                            <div className="min-w-0">
+                                                <label
+                                                    htmlFor={"practice-student-" + id}
+                                                    className="block cursor-pointer break-words font-medium"
+                                                >
+                                                    {name(id)}
+                                                </label>
                                                 {student && !adding && (
-                                                    <span className="text-xs text-muted-foreground">
-                                                        {t("practice.attempts")} · {student.used_attempts_count} /{" "}
+                                                    <Link
+                                                        to={"?attempts=1&student=" + id}
+                                                        aria-label={t("practice.attempts") + " · " + name(id)}
+                                                        className="block w-fit text-xs text-accent-foreground hover:underline"
+                                                    >
+                                                        {t("practice.attempts")} ·{" "}
+                                                        {student.used_attempts_count} /{" "}
                                                         {max == null
                                                             ? "∞"
                                                             : max + student.additional_attempts_count}
-                                                    </span>
+                                                    </Link>
                                                 )}
-                                            </span>
-                                        </label>
+                                            </div>
+                                        </div>
                                         {adding
                                             ? (student || inGroup.has(id)) && (
                                                   <span className="text-xs text-muted-foreground">
