@@ -1,4 +1,4 @@
-import type { Kind } from "./api"
+import type { Draft, Item, Kind } from "./api"
 
 export const marker = "___"
 export const isGap = (kind: Kind) => kind === "FILL_GAPS_SELECT" || kind === "FILL_GAPS_INPUT"
@@ -57,4 +57,34 @@ export function editGaps(before: string, after: string, gaps: string[][], caret:
         ...Array.from({ length: inserted }, () => ["", ""]),
         ...gaps.slice(gaps.length - right),
     ]
+}
+
+export function hasAnswer(draft?: Draft) {
+    if (!draft) return false
+    const a = draft.answer
+    return Boolean(
+        a.gaps?.some((v) => v.trim()) ||
+        a.pairs?.some((pair) => pair[1]) ||
+        a.selected?.length ||
+        a.labels?.length ||
+        a.order?.length ||
+        String(a.value ?? "").trim() ||
+        draft.media_object_ids.length,
+    )
+}
+
+export function complete(item: Item, draft?: Draft) {
+    if (!draft) return false
+    const a = draft.answer
+    if (a.gaps) return a.gaps.length > 0 && a.gaps.every((v) => v.trim())
+    if (a.pairs) return a.pairs.length > 0 && a.pairs.every((row) => row[1])
+    if (item.type === "NUMBER_INPUT")
+        return !!String(a.value ?? "").trim() && Number.isFinite(Number(String(a.value).replace(",", ".")))
+    return hasAnswer(draft)
+}
+
+export function focusQuestion(id: number) {
+    const el = document.getElementById("task-" + id)
+    el?.scrollIntoView({ block: "start", behavior: "instant" })
+    el?.focus({ preventScroll: true })
 }

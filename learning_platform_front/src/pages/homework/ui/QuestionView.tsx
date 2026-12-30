@@ -13,13 +13,14 @@ type Props = {
     kind: Kind
     content: Record<string, unknown>
     preview?: boolean
+    readOnly?: boolean
     answer?: Answer
     onAnswer?: (answer: Answer) => void
     activeGap?: number
     onGapFocus?: (i: number) => void
 }
 
-function GapText({ kind, content, preview, activeGap, onGapFocus, answer, onAnswer }: Props) {
+function GapText({ kind, content, preview, readOnly, activeGap, onGapFocus, answer, onAnswer }: Props) {
     const { t } = useTranslation()
     const gaps = readGaps(content)
     function setGap(index: number, value: string) {
@@ -44,7 +45,7 @@ function GapText({ kind, content, preview, activeGap, onGapFocus, answer, onAnsw
                             {row &&
                                 (!preview ? (
                                     <span className="mx-1 inline-block max-w-[calc(100%-0.5rem)] rounded-lg bg-accent px-2.5 py-1 align-middle text-sm font-medium text-accent-foreground">
-                                        {row[0] || number}
+                                        {readOnly ? answer?.gaps?.[i] || "___" : row[0] || number}
                                     </span>
                                 ) : kind === "FILL_GAPS_SELECT" ? (
                                     <span className="relative mx-1 inline-grid max-w-[calc(100%-0.5rem)] align-middle text-sm leading-5">
@@ -149,7 +150,16 @@ function Order({
     )
 }
 
-export function QuestionView({ kind, content, preview = false, activeGap, onGapFocus, answer, onAnswer }: Props) {
+export function QuestionView({
+    kind,
+    content,
+    preview = false,
+    readOnly = false,
+    activeGap,
+    onGapFocus,
+    answer,
+    onAnswer,
+}: Props) {
     const { t } = useTranslation()
     const [trial, setTrial] = useState<number[]>([])
     const selected = onAnswer ? (answer?.selected ?? []) : trial
@@ -182,15 +192,18 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                     onGapFocus={onGapFocus}
                     kind={kind}
                     preview={preview}
+                    readOnly={readOnly}
                     content={content}
                 />
             ) : (
                 <p className="max-w-[72ch] whitespace-pre-wrap text-[15px] leading-6">{text}</p>
             )}
             {(single || kind === "SELECT_MANY") && (
-                <ul className={cn("grid auto-rows-fr gap-2", !preview && "sm:grid-cols-2")}>
+                <ul className={cn("grid auto-rows-fr gap-2", !preview && !readOnly && "sm:grid-cols-2")}>
                     {options.map((value, i) => {
-                        const checked = (preview ? selected : correct).includes(i)
+                        const checked = readOnly
+                            ? (answer?.selected?.includes(i) ?? answer?.labels?.includes(value))
+                            : (preview ? selected : correct).includes(i)
                         const Tag = preview ? "button" : "div"
                         return (
                             <li key={i}>
@@ -211,11 +224,16 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                                         : {})}
                                     className={cn(
                                         "flex h-full min-h-10 w-full items-center gap-2.5 rounded-[10px] border px-3 py-2 text-left",
-                                        checked ? "border-primary/40 bg-accent text-accent-foreground" : "bg-card",
+                                        checked
+                                            ? "border-primary/40 bg-accent text-accent-foreground"
+                                            : "bg-card",
                                         preview &&
                                             "cursor-pointer hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring",
                                     )}
                                 >
+                                    {checked && readOnly && (
+                                        <span className="sr-only">{t("attempt.chosen")} </span>
+                                    )}
                                     {checked ? (
                                         <span
                                             className={cn(
@@ -242,7 +260,7 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
             {kind === "ORDERING" && (
                 <Order
                     key={options.length}
-                    options={options}
+                    options={readOnly ? (answer?.order ?? options) : options}
                     preview={preview}
                     answer={answer}
                     onAnswer={onAnswer}
@@ -288,14 +306,22 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                                 </NativeSelect>
                             ) : (
                                 <div className="flex items-center rounded-lg bg-accent px-3 py-2 text-accent-foreground">
-                                    {right}
+                                    {readOnly ? answer?.pairs?.[i]?.[1] || "…" : right}
                                 </div>
                             )}
                         </div>
                     ))}
                 </div>
             )}
-            {(kind === "TEXT_INPUT" || kind === "NUMBER_INPUT") &&
+            {readOnly &&
+                (kind === "TEXT_INPUT" || kind === "NUMBER_INPUT" || kind === "OPEN_ANSWER") &&
+                String(answer?.value ?? "").trim() && (
+                    <div className="whitespace-pre-wrap rounded-lg border border-primary/30 bg-accent px-3 py-2.5 text-accent-foreground">
+                        {String(answer?.value)}
+                    </div>
+                )}
+            {!readOnly &&
+                (kind === "TEXT_INPUT" || kind === "NUMBER_INPUT") &&
                 (preview ? (
                     <Input
                         aria-label={t("practice." + kind)}
@@ -337,6 +363,22 @@ export function QuestionView({ kind, content, preview = false, activeGap, onGapF
                     <Mic className="size-5 shrink-0" />
                     {t("practice.audioPreview")}
                 </p>
+            )}
+            {readOnly && kind === "RATING" && (
+                <div className="grid max-w-xs grid-cols-5 gap-2">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                        <span
+                            key={n}
+                            className={cn(
+                                "grid h-9 place-items-center rounded-lg border font-medium",
+                                answer?.value === n && "border-primary bg-primary text-primary-foreground",
+                            )}
+                        >
+                            {answer?.value === n && <span className="sr-only">{t("attempt.chosen")} </span>}
+                            {n}
+                        </span>
+                    ))}
+                </div>
             )}
             {preview && kind === "RATING" && (
                 <div className="grid max-w-xs grid-cols-5 gap-2">

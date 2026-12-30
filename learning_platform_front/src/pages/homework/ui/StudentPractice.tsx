@@ -5,9 +5,12 @@ import {
     ArrowLeft,
     ArrowRight,
     CalendarClock,
+    CheckCircle2,
     ChevronRight,
     ClipboardList,
     History,
+    MessageSquareText,
+    Info,
     Paperclip,
     Play,
     Repeat2,
@@ -26,7 +29,12 @@ import { getMediaObjectUrl } from "@/shared/lib/mediaObjectUrl"
 import { Button } from "@/shared/ui/button"
 import { PageHeader } from "@/shared/ui/PageHeader"
 import { EmptyState, ErrorState, ListSkeleton } from "@/shared/ui/States"
-import { StatusBadge } from "@/shared/ui/StatusBadge"
+import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
+import { getUserFullData } from "@/entities/user"
+import { recentQuestions, orderQuestions } from "@/entities/practice/attemptQuestions"
+import { initialAnswers } from "@/entities/practice/useAnswers"
+import { PracticeStatus } from "./PracticeStatus"
+import { AttemptLayout } from "./AttemptLayout"
 import { AttemptPage } from "./AttemptPage"
 
 function date(value: string, lang: string) {
@@ -119,7 +127,7 @@ function Overview({ id }: { id: number }) {
               : ""
     const action = active ? "resume" : attempts.length ? "again" : "start"
     const facts = [
-        [ClipboardList, t("practice.items"), row.items_count],
+        [ClipboardList, t("attempt.blocks"), row.items_count],
         [Repeat2, t("practice.attempts"), attempts.length + " / " + (max ?? "∞")],
         [
             Timer,
@@ -238,17 +246,7 @@ function Overview({ id }: { id: number }) {
                                                 {t("practice.points", { count: item.score })}
                                             </span>
                                         )}
-                                        <StatusBadge
-                                            tone={
-                                                item.status === "CHECKED"
-                                                    ? "ok"
-                                                    : item.status === "RETURNED"
-                                                      ? "warn"
-                                                      : "info"
-                                            }
-                                        >
-                                            {t(timedOut ? "attempt.expired" : "practice." + item.status)}
-                                        </StatusBadge>
+                                        <PracticeStatus status={timedOut ? "expired" : item.status} />
                                         <ChevronRight className="size-4 text-muted-foreground" />
                                     </Link>
                                 </li>
@@ -263,42 +261,47 @@ function Overview({ id }: { id: number }) {
 
 function AnswerText({ answer }: { answer: Answer }) {
     const { t } = useTranslation()
-    if (answer.pairs)
+    const filled = "rounded-lg border border-primary/30 bg-accent px-3 py-2 text-accent-foreground"
+    if (answer.pairs?.length)
         return (
-            <ul>
+            <ul className="space-y-2">
                 {answer.pairs.map(([a, b], i) => (
-                    <li key={i}>
-                        {a} — {b || "…"}
+                    <li key={i} className="grid grid-cols-2 gap-2">
+                        <span className="rounded-lg bg-muted px-3 py-2">{a}</span>
+                        <span className={filled}>{b || "…"}</span>
                     </li>
                 ))}
             </ul>
         )
     const parts = answer.gaps ?? answer.order ?? answer.labels
-    if (parts?.length === 1) return <>{parts[0] || "…"}</>
     if (parts?.length)
         return (
-            <ol className="list-decimal pl-5">
+            <ol className="space-y-2">
                 {parts.map((x, i) => (
-                    <li key={i}>{x || "…"}</li>
+                    <li key={i} className={filled + " flex items-center gap-2"}>
+                        {answer.labels ? <CheckCircle2 className="size-4 shrink-0" /> : <span>{i + 1}.</span>}
+                        <span>{x || "…"}</span>
+                    </li>
                 ))}
             </ol>
         )
-    return (
-        <>
-            {answer.value == null || answer.value === ""
-                ? answer.filenames?.length
-                    ? null
-                    : t("attempt.skipped")
-                : String(answer.value)}
-        </>
-    )
+    if (String(answer.value ?? "").trim()) return <div className={filled}>{String(answer.value)}</div>
+    return answer.filenames?.length ? null : <span className="text-muted-foreground">{t("attempt.skipped")}</span>
 }
 
 function Result({ id, attempt }: { id: number; attempt: number }) {
     const { t, i18n } = useTranslation()
-    const { data, loading, failed, reload } = usePractice<Attempt>("/" + id + "/attempt/" + attempt + "/result")
-    const preview = usePractice<Preview[]>("/student")
-    const title = preview.data?.find((row) => row.practice_id === id)?.title
+    const {
+        data: result,
+        loading,
+        failed,
+        reload,
+    } = usePractice<Session | Attempt>("/" + id + "/attempt/" + attempt + "/result")
+    const practice = result && "attempt" in result ? result.practice : null
+    const data = result && "attempt" in result ? result.attempt : result
+    const preview = usePractice<Preview[]>(data && !practice ? "/student" : null)
+    const userId = useAppSelector(getUserFullData)?.user.userID
+    const title = practice?.title ?? preview.data?.find((row) => row.practice_id === id)?.title
     const back = (
         <Link
             className="inline-flex items-center gap-2 text-sm text-accent-foreground"
@@ -317,6 +320,9 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
                 <ErrorState onRetry={reload} />
             </>
         )
+    const prompts = practice ? practice.practice_items : userId ? recentQuestions(userId, id, data) : null
+    const items = orderQuestions(prompts, data)
+    const entries = new Map(data.answers?.map((row) => [row.practice_item_id, row]))
     return (
         <>
             <PageHeader
@@ -331,69 +337,117 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
                 }
                 actions={
                     <>
-                        <StatusBadge tone={data.status === "CHECKED" ? "ok" : "info"}>
-                            {t("practice." + data.status)}
-                        </StatusBadge>
+                        <PracticeStatus status={data.status} />
                         {data.score != null && <strong>{t("practice.points", { count: data.score })}</strong>}
                     </>
                 }
             />
-            {data.comment && (
-                <p className="whitespace-pre-wrap rounded-xl bg-accent p-4 text-sm [overflow-wrap:anywhere]">
-                    {data.comment}
-                </p>
+            {data.comment && <ReviewComment text={data.comment} />}
+            {items ? (
+                <AttemptLayout
+                    items={items}
+                    answers={initialAnswers(data)}
+                    review={data}
+                    renderExtra={(item) => (
+                        <Feedback entry={entries.get(item.id)} audio={item.type === "AUDIO_ANSWER"} />
+                    )}
+                />
+            ) : (
+                <SavedAnswers attempt={data} />
             )}
-            <section>
-                <h2 className="mb-3 flex flex-wrap items-center justify-between gap-2 font-semibold">
-                    {t("attempt.yourAnswers")}
-                    <span className="font-normal">{back}</span>
-                </h2>
-                {!data.answers?.length ? (
-                    <EmptyState compact title={t("attempt.noAnswers")} />
-                ) : (
-                    <ol className="divide-y rounded-xl border">
-                        {data.answers.map((entry, i) => {
-                            const n = (data.questions_order?.indexOf(entry.practice_item_id) ?? -1) + 1
-                            return (
-                                <li
-                                    className="grid gap-2 px-4 py-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-[9rem_minmax(0,1fr)] sm:px-5"
-                                    key={entry.practice_item_id}
-                                >
-                                    <div className="flex flex-wrap content-start justify-between gap-2 font-semibold">
-                                        <span>{t("attempt.task", { n: n || i + 1 })}</span>
-                                        {entry.score != null && (
-                                            <span>{t("practice.points", { count: entry.score })}</span>
-                                        )}
-                                    </div>
-                                    <div className="space-y-2">
-                                        <div className="whitespace-pre-wrap">
-                                            <AnswerText answer={entry.answer ?? {}} />
-                                        </div>
-                                        {entry.practice_attempt_answer_medias?.map((file, j) => (
-                                            <a
-                                                key={file.media_object_id}
-                                                href={getMediaObjectUrl(file.media_object_id) ?? undefined}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="flex items-center gap-2 text-accent-foreground hover:underline"
-                                            >
-                                                <Paperclip className="size-4" />
-                                                {entry.answer?.filenames?.[j] ??
-                                                    t("practice.file") + " " + (j + 1)}
-                                            </a>
-                                        ))}
-                                        {entry.review_comment && (
-                                            <p className="whitespace-pre-wrap rounded-lg bg-surface-2 p-3">
-                                                {entry.review_comment}
-                                            </p>
-                                        )}
-                                    </div>
-                                </li>
-                            )
-                        })}
-                    </ol>
-                )}
-            </section>
         </>
+    )
+}
+
+type Entry = NonNullable<Attempt["answers"]>[number]
+
+function ReviewComment({ text }: { text: string }) {
+    const { t } = useTranslation()
+    return (
+        <div className="space-y-1.5 rounded-lg bg-surface-2 p-4 text-sm">
+            <p className="flex items-center gap-2 font-medium">
+                <MessageSquareText className="size-4 text-muted-foreground" />
+                {t("attempt.teacherComment")}
+            </p>
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
+        </div>
+    )
+}
+
+function Feedback({ entry, audio }: { entry?: Entry; audio?: boolean }) {
+    const { t } = useTranslation()
+    if (!entry) return null
+    return (
+        <>
+            {entry.practice_attempt_answer_medias?.map((file, i) => {
+                const url = getMediaObjectUrl(file.media_object_id) ?? undefined
+                const name = entry.answer?.filenames?.[i] || t("practice.file") + " " + (i + 1)
+                return (
+                    <div key={file.media_object_id} className="space-y-2 text-sm [overflow-wrap:anywhere]">
+                        {audio && url && (
+                            <audio
+                                controls
+                                preload="metadata"
+                                src={url}
+                                aria-label={name}
+                                className="max-w-full"
+                            />
+                        )}
+                        <a
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 text-accent-foreground hover:underline"
+                        >
+                            <Paperclip className="size-4 shrink-0" />
+                            {name}
+                        </a>
+                    </div>
+                )
+            })}
+            {entry.review_comment && <ReviewComment text={entry.review_comment} />}
+        </>
+    )
+}
+
+function SavedAnswers({ attempt }: { attempt: Attempt }) {
+    const { t } = useTranslation()
+    const positions = new Map(attempt.questions_order?.map((id, i) => [id, i + 1]))
+    const rows = [...(attempt.answers ?? [])].sort(
+        (a, b) =>
+            (positions.get(a.practice_item_id) ?? Infinity) - (positions.get(b.practice_item_id) ?? Infinity),
+    )
+    if (!rows.length) return <EmptyState compact title={t("attempt.noAnswers")} />
+    return (
+        <section className="space-y-4">
+            <h2 className="font-semibold">{t("attempt.yourAnswers")}</h2>
+            <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                <Info className="mt-0.5 size-4 shrink-0" />
+                {t("attempt.onlyAnswers")}
+            </p>
+            <ol className="space-y-4">
+                {rows.map((entry, i) => (
+                    <li
+                        key={entry.practice_item_id}
+                        className="space-y-3 rounded-xl border p-4 text-sm [overflow-wrap:anywhere] sm:p-5"
+                    >
+                        <div className="flex justify-between gap-2 font-medium">
+                            <span>
+                                {positions.has(entry.practice_item_id)
+                                    ? t("attempt.task", { n: positions.get(entry.practice_item_id) })
+                                    : t("attempt.answerNumber", { n: i + 1 })}
+                            </span>
+                            {entry.score != null && <span>{t("practice.points", { count: entry.score })}</span>}
+                        </div>
+                        {entry.answer && (
+                            <div className="whitespace-pre-wrap">
+                                <AnswerText answer={entry.answer} />
+                            </div>
+                        )}
+                        <Feedback entry={entry} />
+                    </li>
+                ))}
+            </ol>
+        </section>
     )
 }

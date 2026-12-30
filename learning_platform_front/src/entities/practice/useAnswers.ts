@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useBlocker } from "react-router-dom"
-import { practiceApi, type Answer, type Draft, type Session } from "./api"
+import { practiceApi, type Attempt, type Answer, type Draft, type Session } from "./api"
 
-function initialAnswers({ attempt }: Session) {
+export function initialAnswers(attempt: Attempt) {
     const drafts: Record<number, Draft> = {}
     for (const entry of attempt.answers ?? []) {
         drafts[entry.practice_item_id] = {
@@ -16,7 +16,7 @@ function initialAnswers({ attempt }: Session) {
 
 export function useAnswers(session: Session, disabled: boolean) {
     const { practice, attempt } = session
-    const [answers, setAnswers] = useState(() => initialAnswers(session))
+    const [answers, setAnswers] = useState(() => initialAnswers(session.attempt))
     const current = useRef(answers)
     const pending = useRef(new Map<number, Draft>())
     const revision = useRef(attempt.revision)

@@ -328,7 +328,10 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                     )}
                 </div>
                 {!preview && started && (
-                    <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+                    <div
+                        className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+                        role="status"
+                    >
                         <LockKeyhole className="size-4" aria-hidden />
                         <span className="min-w-48 flex-1">{t("practice.itemsLocked")}</span>
                         <Button variant="outline" size="sm" disabled={locked} onClick={() => copy()}>
@@ -358,7 +361,10 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                     id={"question-" + item.id}
                                     tabIndex={-1}
                                     aria-label={i + 1 + ". " + t("practice." + item.type)}
-                                    className="min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+                                    className={cn(
+                                        "min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5",
+                                        item.type === "THEORY" && "border-dashed border-primary/40 bg-surface-2",
+                                    )}
                                     key={item.id}
                                 >
                                     <div className="mb-4 flex min-h-8 items-center gap-2 sm:gap-3">
@@ -614,14 +620,17 @@ function Outline({ items, jump }: { items: Item[]; jump: React.RefObject<number 
                                 setActive(item.id)
                             }}
                             className={cn(
-                                "flex min-h-9 w-9 items-center justify-center gap-2 rounded-lg border px-2 py-2 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring xl:w-full xl:justify-start xl:border-0",
-                                active === item.id
-                                    ? "border-primary/30 bg-accent font-medium text-accent-foreground hover:bg-accent"
-                                    : "text-muted-foreground",
+                                "flex min-h-9 w-9 items-center justify-center gap-2 rounded-lg border px-2 py-2 text-[13px] text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring xl:w-full xl:justify-start xl:border-transparent",
+                                active === item.id &&
+                                    "border-primary/30 bg-accent font-medium text-accent-foreground hover:bg-accent",
+                                item.type === "THEORY" &&
+                                    "border-dashed border-primary/60 text-accent-foreground xl:border-primary/60",
                             )}
                         >
-                            <span className="num w-5 shrink-0 text-center">{index + 1}</span>
-                            <QuestionIcon kind={item.type} className="hidden xl:block" />
+                            <span className="num shrink-0 text-center xl:w-5">{index + 1}</span>
+                            {item.type !== "THEORY" && (
+                                <QuestionIcon kind={item.type} className="hidden xl:block" />
+                            )}
                             <span className="hidden xl:inline">{t("practice." + item.type)}</span>
                         </a>
                     </li>

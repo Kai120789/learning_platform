@@ -19,7 +19,7 @@ import { usePractice } from "@/entities/practice/usePractice"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { PageContainer, PageHeader } from "@/shared/ui/PageHeader"
-import { StatusBadge } from "@/shared/ui/StatusBadge"
+import { PracticeStatus } from "./PracticeStatus"
 import { SegmentedControl } from "@/shared/ui/SegmentedControl"
 import { cn } from "@/shared/lib/utils"
 import { ListSkeleton } from "@/shared/ui/States"
@@ -346,21 +346,7 @@ function List({ canEdit, template }: { canEdit: boolean; template: boolean }) {
                                                 : "col-start-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:max-w-52 sm:justify-end",
                                         )}
                                     >
-                                        {student && (
-                                            <StatusBadge
-                                                tone={
-                                                    row.last_attempt_status === "CHECKED"
-                                                        ? "ok"
-                                                        : row.last_attempt_status === "RETURNED"
-                                                          ? "warn"
-                                                          : row.last_attempt_status === "SUBMITTED"
-                                                            ? "muted"
-                                                            : "info"
-                                                }
-                                            >
-                                                {t("practice." + (row.last_attempt_status ?? "assigned"))}
-                                            </StatusBadge>
-                                        )}
+                                        {student && <PracticeStatus status={row.last_attempt_status} />}
                                         {template ? (
                                             <span className="text-accent-foreground">{t("practice.open")}</span>
                                         ) : (
