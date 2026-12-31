@@ -11,6 +11,8 @@ export interface TutorSchema {
     isReviewsLoading: boolean
     isTeachingLoading: boolean
     isStudentsLoading: boolean
+    studentsRequestId?: string
+    studentsFailed?: boolean
     error?: string
 }
 
@@ -177,6 +179,7 @@ export type GetTutorReviewsRequest = {
 }
 
 export type GetTutorStudentsRequest = {
+    search?: string
     page: number
     limit: number
     interactedWithinDays?: number
@@ -189,6 +192,7 @@ export type GetTutorStudentsResponse = {
 }
 
 export type TutorStudentResponse = {
+    has_access?: boolean
     student: TutorUserResponse
     last_interacted_at?: string | null
 }

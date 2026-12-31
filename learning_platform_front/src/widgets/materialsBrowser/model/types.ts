@@ -35,6 +35,9 @@ export type UploadItem = {
     file: File
     folderId: number | null
     status: "queued" | "uploading" | "done" | "error"
+    controller: AbortController
+    progress?: number
+    tooLarge?: boolean
 }
 
 export type { MaterialMediaKind, MaterialItemAction }

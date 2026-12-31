@@ -4,6 +4,7 @@ import { Button } from "@/shared/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { Input } from "@/shared/ui/Input"
 import { Textarea } from "@/shared/ui/Textarea"
+import { SubjectSelect } from "./PracticeSubject"
 import type { Title } from "@/entities/practice/api"
 
 export function CreatePracticeDialog({
@@ -19,6 +20,7 @@ export function CreatePracticeDialog({
 }) {
     const { t } = useTranslation()
     const [title, setTitle] = useState(initial?.title ?? "")
+    const [subject, setSubject] = useState(String(initial?.subject_id ?? ""))
     const [description, setDescription] = useState(initial?.description ?? "")
     const [busy, setBusy] = useState(false)
     const [failed, setFailed] = useState(false)
@@ -47,6 +49,7 @@ export function CreatePracticeDialog({
                             await save({
                                 title: title.trim() || t("exercise.untitled"),
                                 description: description.trim(),
+                                subject_id: subject ? Number(subject) : null,
                             })
                             close()
                         } catch {
@@ -68,6 +71,13 @@ export function CreatePracticeDialog({
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
                         />
+                    </label>
+                    <label className="grid min-w-0 gap-2 font-medium">
+                        <span className="flex items-center justify-between gap-2">
+                            {t("paging.subject")}
+                            <span className="text-xs font-normal text-muted-foreground">{t("practice.optional")}</span>
+                        </span>
+                        <SubjectSelect value={subject} onChange={setSubject} disabled={busy} />
                     </label>
                     <label className="grid gap-2 font-medium">
                         <span className="flex items-center justify-between gap-2">

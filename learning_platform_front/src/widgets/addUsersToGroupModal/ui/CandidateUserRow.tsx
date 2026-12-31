@@ -18,6 +18,7 @@ export function CandidateUserRow({
     return (
         <div
             role="button"
+            aria-pressed={isSelected}
             tabIndex={0}
             className={cn(
                 "flex min-w-0 cursor-pointer items-center justify-between gap-3 overflow-hidden py-2.5 transition-colors hover:bg-muted/40",

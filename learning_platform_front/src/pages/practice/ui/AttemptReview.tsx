@@ -2,9 +2,9 @@ import { MathText } from "./Formula"
 import type { ReactNode } from "react"
 import type { Annotation } from "@/entities/practice/api"
 import type { Mark } from "@/entities/practice/useReview"
-import { ReviewPhoto } from "./ReviewPhoto"
+import { ReviewFile } from "./ReviewFile"
 import { useTranslation } from "react-i18next"
-import { CheckCircle2, Info, MessageSquareText, Paperclip } from "lucide-react"
+import { CheckCircle2, Info, MessageSquareText } from "lucide-react"
 import type { Answer, Attempt, Item } from "@/entities/practice/api"
 import { orderQuestions } from "@/entities/practice/attemptQuestions"
 import { initialAnswers } from "@/entities/practice/useAnswers"
@@ -84,46 +84,17 @@ export function Feedback({
                 const annotations =
                     mark?.media_reviews.find((media) => media.practice_attempt_answer_media_id === file.id)
                         ?.annotations ?? file.annotations
-                const image =
-                    annotations ||
-                    /\.(png|jpe?g|jfif|webp|avif|gif|bmp|heic|svg)(\?|$)/i.test(
-                        name + "?" + file.media_object_id,
-                    )
-                return (
-                    <div key={file.media_object_id} className="space-y-2 text-sm [overflow-wrap:anywhere]">
-                        {image && url && (
-                            <ReviewPhoto
-                                url={url}
-                                name={name}
-                                objects={annotations?.objects ?? []}
-                                change={
-                                    change && file.id
-                                        ? (obj, delay) => change(obj, file.id, delay)
-                                        : undefined
-                                }
-                                message={message}
-                            />
-                        )}
-                        {audio && url && (
-                            <audio
-                                controls
-                                preload="metadata"
-                                src={url}
-                                aria-label={name}
-                                className="max-w-full"
-                            />
-                        )}
-                        <a
-                            href={url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex max-w-full items-center gap-2 text-accent-foreground hover:underline"
-                        >
-                            <Paperclip className="size-4 shrink-0" />
-                            <span className="min-w-0">{name}</span>
-                        </a>
-                    </div>
-                )
+                return url ? (
+                    <ReviewFile
+                        key={file.media_object_id}
+                        url={url}
+                        name={name}
+                        audio={audio}
+                        objects={annotations?.objects ?? []}
+                        change={change && file.id ? (objects, delay) => change(objects, file.id, delay) : undefined}
+                        message={message}
+                    />
+                ) : null
             })}
             {!mark && entry.review_comment && <ReviewComment text={entry.review_comment} />}
         </>

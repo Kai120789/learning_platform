@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { LoaderCircle, Paperclip, X } from "lucide-react"
-import { practiceApi, type Draft } from "@/entities/practice/api"
+import { isAxiosError, isCancel } from "axios"
+import { Paperclip, X } from "lucide-react"
+import { UploadProgress } from "@/shared/ui/UploadProgress"
+import { usePracticeUpload } from "@/entities/practice/usePracticeUpload"
+import type { Draft } from "@/entities/practice/api"
 import { getMediaObjectUrl } from "@/shared/lib/mediaObjectUrl"
+import { usePracticeFiles } from "@/entities/practice/usePracticeFiles"
 import { Recorder } from "./Recorder"
 import { Button } from "@/shared/ui/button"
 
@@ -15,10 +19,12 @@ type Props = {
 }
 
 export function AnswerFiles({ audio, draft, attach, remove, pending }: Props) {
+    const { validate, hint, warning } = usePracticeFiles("answer")
     const { t } = useTranslation()
-    const [progress, setProgress] = useState({ name: "", percent: 0 })
+    const { send, transfer, cancelUpload } = usePracticeUpload()
     const [busy, setBusy] = useState(false)
     const [failed, setFailed] = useState<File[]>([])
+    const [serverRejected, setServerRejected] = useState<string[]>([])
     const [recording, setRecording] = useState(false)
     const root = useRef<HTMLDivElement>(null)
     const mounted = useRef(true)
@@ -28,22 +34,29 @@ export function AnswerFiles({ audio, draft, attach, remove, pending }: Props) {
             mounted.current = false
         }
     }, [])
-    async function upload(files: File[], retry = false) {
+    async function upload(input: File[], retry = false) {
+        const files = retry ? input : validate(input)
+        if (!retry) setServerRejected([])
         if (!files.length) return
         if (retry) setFailed((prev) => prev.filter((f) => f !== files[0]))
         else pending(files.length)
         setBusy(true)
-        for (const file of files) {
+        for (const [index, file] of files.entries()) {
             try {
-                setProgress({ name: file.name, percent: 0 })
-                const ids = await practiceApi.upload([file], (percent) =>
-                    setProgress({ name: file.name, percent }),
-                )
+                const ids = await send(file, index, files.length)
                 if (!mounted.current) return
                 attach(ids, [file.name])
                 pending(-1)
-            } catch {
-                if (mounted.current) setFailed((prev) => [...prev, file])
+            } catch (error) {
+                if (!mounted.current) return
+                if (isCancel(error)) {
+                    pending(-1)
+                } else if (isAxiosError(error) && error.response?.status === 413) {
+                    setServerRejected((prev) => [...prev, file.name])
+                    pending(-1)
+                } else {
+                    setFailed((prev) => [...prev, file])
+                }
             }
         }
         setBusy(false)
@@ -96,7 +109,12 @@ export function AnswerFiles({ audio, draft, attach, remove, pending }: Props) {
                     </div>
                 )
             })}
-            <div className="flex flex-wrap items-center gap-3">
+            {transfer && (
+                <div className="rounded-lg border p-3">
+                    <UploadProgress {...transfer} onCancel={cancelUpload} />
+                </div>
+            )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {audio && (
                     <Recorder
                         busy={busy}
@@ -107,33 +125,39 @@ export function AnswerFiles({ audio, draft, attach, remove, pending }: Props) {
                         onFile={(file) => void upload([file])}
                     />
                 )}
-                {busy ? (
-                    <span className="flex items-center gap-2 text-sm">
-                        <LoaderCircle className="size-4 animate-spin" />
-                        <span className="max-w-40 truncate">{progress.name}</span> {progress.percent}%
-                    </span>
-                ) : (
-                    !recording && (
-                        <label className="inline-flex cursor-pointer items-center gap-2 rounded py-1 text-sm font-medium text-accent-foreground hover:underline focus-within:ring">
-                            <Paperclip className="size-4" />
-                            {t(audio ? "attempt.audioFile" : "practice.attach")}
-                            <input
-                                className="sr-only"
-                                type="file"
-                                multiple={!audio}
-                                accept={audio ? "audio/*" : undefined}
-                                onChange={(event) => {
-                                    const files = Array.from(event.target.files ?? [])
-                                    if (files.length) void upload(files)
-                                    event.target.value = ""
-                                }}
-                            />
-                        </label>
-                    )
+                {!busy && !recording && (
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded py-1 text-sm font-medium text-accent-foreground hover:underline focus-within:ring">
+                        <Paperclip className="size-4" />
+                        {t(audio ? "attempt.audioFile" : "practice.attach")}
+                        <input
+                            className="sr-only"
+                            type="file"
+                            multiple={!audio}
+                            accept={audio ? "audio/*" : undefined}
+                            onChange={(event) => {
+                                const files = Array.from(event.target.files ?? [])
+                                if (files.length) void upload(files)
+                                event.target.value = ""
+                            }}
+                        />
+                    </label>
                 )}
 
-                {!audio && <span className="text-xs text-muted-foreground">{t("exercise.paste")}</span>}
+                <span className="text-xs text-muted-foreground">
+                    {hint}
+                    {!audio && " · " + t("exercise.paste")}
+                </span>
             </div>
+            {warning && (
+                <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">
+                    {warning}
+                </p>
+            )}
+            {serverRejected.length > 0 && (
+                <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">
+                    {t("practice.serverTooLarge")} {serverRejected.join(", ")}
+                </p>
+            )}
             {failed.map((file, i) => (
                 <div role="alert" key={i} className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="min-w-0 flex-1 truncate text-destructive" title={file.name}>

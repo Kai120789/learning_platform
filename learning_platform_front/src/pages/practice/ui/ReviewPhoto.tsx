@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from "react"
+import { useState, type PointerEvent, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import {
     Check,
@@ -21,7 +21,7 @@ import { Textarea } from "@/shared/ui/Textarea"
 import { cn } from "@/shared/lib/utils"
 
 type Point = [number, number]
-type PhotoProps = {
+export type PhotoProps = {
     name: string
     url: string
     objects: Annotation[]
@@ -74,7 +74,7 @@ function Shapes({
     })
 }
 
-export function ReviewPhoto(props: PhotoProps) {
+export function ReviewPhoto({ link, ...props }: PhotoProps & { link: ReactNode }) {
     const { name, url, objects, change } = props
     const { t } = useTranslation()
     const [open, setOpen] = useState(false)
@@ -84,17 +84,30 @@ export function ReviewPhoto(props: PhotoProps) {
         setActive(id)
         setOpen(true)
     }
-    if (failed) return null
+    if (failed) return (
+        <div className="space-y-1 text-sm">
+            {link}
+            <p className="text-muted-foreground">{t("practice.previewFailed")}</p>
+        </div>
+    )
 
     return (
         <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                {link}
+                <Button type="button" variant="outline" size="sm" onClick={() => show()}>
+                    {change ? <Pencil /> : <Expand />}
+                    {t(change ? "review.annotate" : "review.view")}
+                </Button>
+            </div>
             <button
                 type="button"
-                className="group relative block max-w-full cursor-zoom-in overflow-hidden rounded-lg border"
+                className="relative mx-auto block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg border"
                 onClick={() => show()}
             >
                 <img
-                    className="block max-h-72 w-auto max-w-full"
+                    className="block h-auto w-auto max-w-full"
+                    loading="lazy"
                     src={url}
                     alt={name}
                     onError={() => setFailed(true)}
@@ -107,10 +120,6 @@ export function ReviewPhoto(props: PhotoProps) {
                 >
                     <Shapes objects={objects} />
                 </svg>
-                <span className="absolute right-2 bottom-2 inline-flex items-center gap-1.5 rounded-lg border bg-card px-2.5 py-1.5 text-xs font-medium shadow-soft group-hover:text-primary">
-                    {change ? <Pencil className="size-3.5" /> : <Expand className="size-3.5" />}
-                    {t(change ? "review.annotate" : "review.view")}
-                </span>
             </button>
             {objects.map(
                 (mark, i) =>

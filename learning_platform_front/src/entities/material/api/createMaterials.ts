@@ -6,11 +6,11 @@ import type { MaterialResponse } from "../types/types"
 
 export const createMaterials = createAsyncThunk<
     MaterialResponse[],
-    { folderID: number; files: File[] },
-    { rejectValue: string }
+    { folderID: number; files: File[]; onProgress?: (progress: number) => void },
+    { rejectValue: string; rejectedMeta: { tooLarge: boolean } }
 >(
     "createMaterials",
-    async ({ folderID, files }, { rejectWithValue }) => {
+    async ({ folderID, files, onProgress }, { rejectWithValue, signal }) => {
         try {
             const formData = new FormData()
             files.forEach((file) => {
@@ -20,13 +20,19 @@ export const createMaterials = createAsyncThunk<
             const response = await $api.post<MaterialResponse[]>(
                 `${import.meta.env.VITE_SERVER_ENDPOINT}/api/material/${folderID}`,
                 formData,
+                {
+                    signal,
+                    onUploadProgress: ({ progress }) => onProgress?.(progress ?? 0),
+                },
             )
             return response.data ?? []
         } catch (error) {
             if (axios.isAxiosError(error)) {
-                return rejectWithValue(error.response?.data ?? error.message)
+                const tooLarge = error.response?.status === 413
+                const message = tooLarge ? translate("v2.materials.tooLarge") : error.response?.data ?? error.message
+                return rejectWithValue(message, { tooLarge })
             }
-            return rejectWithValue(translate("interface.errors.unknownError"))
+            return rejectWithValue(translate("interface.errors.unknownError"), { tooLarge: false })
         }
     }
 )

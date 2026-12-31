@@ -1,3 +1,4 @@
+import { usePracticeFiles } from "@/entities/practice/usePracticeFiles"
 import { Recorder } from "./Recorder"
 import { useCallback, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -18,7 +19,12 @@ export function Attachments({
     setFiles: React.Dispatch<React.SetStateAction<File[]>>
     setIDs: (ids: string[]) => void
 }) {
+    const { validate, hint, warning } = usePracticeFiles("item")
     const { t } = useTranslation()
+    function add(input: File[]) {
+        const accepted = validate(input)
+        if (accepted.length) setFiles((prev) => [...prev, ...accepted])
+    }
     const attachments = [
         ...ids.map((id, i) => ({
             file: undefined,
@@ -64,11 +70,11 @@ export function Attachments({
                     </Button>
                 </div>
             ))}
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Recorder
                     teacher
                     pending={(delta) => recording(delta > 0)}
-                    onFile={(file) => setFiles((prev) => [...prev, file])}
+                    onFile={(file) => add([file])}
                 />
                 <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-muted-foreground hover:text-accent-foreground focus-within:ring">
                     <Paperclip className="size-4" />
@@ -78,12 +84,14 @@ export function Attachments({
                         multiple
                         className="sr-only"
                         onChange={(e) => {
-                            setFiles(files.concat(Array.from(e.target.files ?? [])))
+                            add(Array.from(e.target.files ?? []))
                             e.target.value = ""
                         }}
                     />
                 </label>
+                <span className="text-xs text-muted-foreground">{hint}</span>
             </div>
+            {warning && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{warning}</p>}
         </div>
     )
 }

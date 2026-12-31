@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router-dom"
 import { Download, FolderInput, FolderPlus, LayoutGrid, List, Search, Trash2, Upload, X } from "lucide-react"
+import { materialLimitGB } from "@/shared/lib/uploadLimits"
 import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import {
     createMaterials,
@@ -156,20 +157,33 @@ export function MaterialsBrowser() {
 
     // ---------- upload ----------
     const runUpload = useCallback(async (item: UploadItem) => {
-        setUploads((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, status: "uploading" } : entry)))
-        const response = await dispatch(createMaterials({ folderID: item.folderId ?? 0, files: [item.file] }))
-        const ok = response.meta.requestStatus === "fulfilled"
-        setUploads((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, status: ok ? "done" : "error" } : entry)))
+        if (item.tooLarge || item.controller.signal.aborted) return
+        const update = (patch: Partial<UploadItem>) => {
+            setUploads((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, ...patch } : entry)))
+        }
+        update({ status: "uploading", progress: 0 })
+        const response = await dispatch(createMaterials({
+            folderID: item.folderId ?? 0,
+            files: [item.file],
+            onProgress: (progress) => update({ progress }),
+        }, { signal: item.controller.signal }))
+        if (createMaterials.fulfilled.match(response)) update({ status: "done" })
+        else update({ status: "error", tooLarge: response.meta.tooLarge })
     }, [dispatch])
 
     const uploadFiles = async (selected: File[]) => {
         if (selected.length === 0) return
-        const batch: UploadItem[] = selected.map((file, index) => ({
-            id: `${Date.now()}-${index}-${file.name}`,
-            file,
-            folderId: currentFolderId,
-            status: "queued",
-        }))
+        const batch: UploadItem[] = selected.map((file, index) => {
+            const tooLarge = file.size > materialLimitGB * 1024 ** 3
+            return {
+                id: `${Date.now()}-${index}-${file.name}`,
+                file,
+                folderId: currentFolderId,
+                tooLarge,
+                controller: new AbortController(),
+                status: tooLarge ? "error" : "queued",
+            }
+        })
         setUploads((prev) => [...prev.filter((item) => item.status !== "done"), ...batch])
         for (const item of batch) {
             await runUpload(item)
@@ -344,7 +358,10 @@ export function MaterialsBrowser() {
                     onNavigate={(folderId, index) => navigateToFolder(folderId, index < 0 ? [] : breadcrumbs.slice(0, index + 1))}
                 />
                 {canEdit && (
-                    <div className="flex flex-wrap gap-2 lg:ml-auto">
+                    <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+                        <span className="mr-1 text-xs text-muted-foreground max-sm:w-full">
+                            {t("v2.materials.fileLimit", { max: materialLimitGB })}
+                        </span>
                         <Button variant="outline" onClick={() => setCreateFolderOpen(true)}>
                             <FolderPlus className="size-4" />{t("materials.createFolder")}
                         </Button>
@@ -393,6 +410,19 @@ export function MaterialsBrowser() {
                     ]}
                 />
             </div>
+
+            <UploadPanel
+                items={uploads}
+                onRetry={(id) => {
+                    const item = uploads.find((entry) => entry.id === id)
+                    if (item) void runUpload(item)
+                }}
+                onCancel={(item) => {
+                    item.controller.abort()
+                    setUploads((prev) => prev.filter((entry) => entry.id !== item.id))
+                }}
+                onClear={() => setUploads([])}
+            />
 
             <div className="relative min-h-56" onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={onDragOver} onDrop={onDrop}>
                 <div className={isDragging ? "opacity-0" : "opacity-100"}>
@@ -450,15 +480,6 @@ export function MaterialsBrowser() {
                     </Button>
                 </div>
             )}
-
-            <UploadPanel
-                items={uploads}
-                onRetry={(id) => {
-                    const item = uploads.find((entry) => entry.id === id)
-                    if (item) void runUpload(item)
-                }}
-                onClear={() => setUploads([])}
-            />
 
             {canEdit && <CreateFolderDialog open={createFolderOpen} onOpenChange={setCreateFolderOpen} parentFolderId={currentFolderId} />}
             <MaterialsInfoDialog open={infoTarget != null} onOpenChange={(open) => { if (!open) setInfoTarget(null) }} target={infoTarget} />

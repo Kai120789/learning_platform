@@ -1,3 +1,6 @@
+import { UploadProgress } from "@/shared/ui/UploadProgress"
+import { usePracticeUpload } from "@/entities/practice/usePracticeUpload"
+import { isAxiosError, isCancel } from "axios"
 import { PromptEditor } from "./PromptEditor"
 import type { EditorView } from "@codemirror/view"
 import { useRef, useState } from "react"
@@ -67,6 +70,8 @@ export function ItemEditor({
     const [files, setFiles] = useState<File[]>([])
     const [recording, setRecording] = useState(false)
     const [busy, setBusy] = useState(false)
+    const { send, transfer, cancelUpload } = usePracticeUpload()
+    const [cancelled, setCancelled] = useState(false)
     const [error, setError] = useState("")
     const choice = kind === "SELECT_ONE" || kind === "SELECT_MANY"
     const gap = isGap(kind)
@@ -198,14 +203,18 @@ export function ItemEditor({
         if (match) content.pairs = pairs.map((row) => row.map((x) => x.trim()))
         setError("")
         setBusy(true)
+        setCancelled(false)
         let media = ids
         if (files.length) {
             try {
-                media = ids.concat(await practiceApi.upload(files))
-                setIDs(media)
-                setFiles([])
-            } catch {
-                setError("uploadFailure")
+                for (const [index, file] of files.entries()) {
+                    media = media.concat(await send(file, index, files.length))
+                    setIDs(media)
+                    setFiles((prev) => prev.slice(1))
+                }
+            } catch (error) {
+                if (isCancel(error)) setCancelled(true)
+                else setError(isAxiosError(error) && error.response?.status === 413 ? "serverTooLarge" : "uploadFailure")
                 setBusy(false)
                 return
             }
@@ -486,6 +495,14 @@ export function ItemEditor({
                     </aside>
                 </div>
                 <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+                    {transfer && (
+                        <div className="mr-auto min-w-0 flex-1 max-md:basis-full md:mr-5">
+                            <UploadProgress {...transfer} onCancel={cancelUpload} />
+                        </div>
+                    )}
+                    {cancelled && files.length > 0 && (
+                        <p role="status" className="mr-auto text-sm text-muted-foreground">{t("fileUpload.cancelled")}</p>
+                    )}
                     {(started || error) && (
                         <p className="mr-auto max-sm:w-full text-destructive" role="alert">
                             {t(started ? "practice.itemsLocked" : "practice." + error)}
@@ -524,8 +541,8 @@ export function ItemEditor({
                         form="question-editor"
                         disabled={busy || started || recording}
                     >
-                        {busy && <LoaderCircle className="motion-safe:animate-spin" />}
-                        {t(busy ? "practice.saving" : "practice.save")}
+                        {busy && !transfer && <LoaderCircle className="motion-safe:animate-spin" />}
+                        {t(busy && !transfer ? "practice.saving" : "practice.save")}
                     </Button>
                 </div>
             </DialogContent>

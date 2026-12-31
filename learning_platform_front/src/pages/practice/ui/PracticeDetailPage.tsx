@@ -24,17 +24,18 @@ import {
     Trash2,
     ClipboardList,
 } from "lucide-react"
-import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
+import { getRoutePracticeDetail } from "@/app/router/routePaths"
 import { useCanEdit } from "@/entities/user"
 import {
     detailPath,
     mediaIDs,
     practiceApi,
-    type Access,
     type Item,
     type Practice,
 } from "@/entities/practice/api"
 import { moveEntry } from "@/entities/practice/questions"
+import { PracticeSubject } from "./PracticeSubject"
+import { useLibraryReturn } from "@/entities/practice/useLibrary"
 import { usePractice } from "@/entities/practice/usePractice"
 import { PromptFile } from "./Attachments"
 import { Button } from "@/shared/ui/button"
@@ -90,9 +91,8 @@ function Editor({ id, template }: { id: number; template: boolean }) {
     const confirm = useConfirm()
     const path = detailPath(template, id)
     const { data: row, loading, failed, reload } = usePractice<Practice>(path)
-    const students = usePractice<Access[] | null>(template ? null : path + "/students")
-    const started = students.data?.some((student) => student.used_attempts_count > 0) ?? false
-    const checkAttempts = students.reload
+    const library = useLibraryReturn(template)
+    const started = !template && !!row?.has_attempts
     const [dialog, setDialog] = useState<"title" | "new" | Item | null>(null)
     const [reset, setReset] = useState(0)
     const [insertAfter, setInsertAfter] = useState<number>()
@@ -103,9 +103,9 @@ function Editor({ id, template }: { id: number; template: boolean }) {
     const [order, setOrder] = useState<{ source: Practice; items: Item[]; moved: number } | null>(null)
     useEffect(() => {
         if (template || started) return
-        window.addEventListener("focus", checkAttempts)
-        return () => window.removeEventListener("focus", checkAttempts)
-    }, [checkAttempts, template, started])
+        window.addEventListener("focus", reload)
+        return () => window.removeEventListener("focus", reload)
+    }, [reload, template, started])
     const jump = useRef<number | null>(null)
     useEffect(() => {
         if (!order) return
@@ -120,11 +120,11 @@ function Editor({ id, template }: { id: number; template: boolean }) {
         }
     }, [order])
     const back = (
-        <Link className="text-sm text-accent-foreground" to={getRoutePractice(template)}>
+        <Link className="text-sm text-accent-foreground" to={library}>
             {t("practice.back")}
         </Link>
     )
-    if ((!row && loading) || (students.loading && students.data === undefined && !dialog))
+    if (!row && loading)
         return <ListSkeleton />
     if (failed || !row)
         return (
@@ -142,7 +142,6 @@ function Editor({ id, template }: { id: number; template: boolean }) {
             order.items.some((item, i) => item.id !== savedItems[i]?.id)
         ) {
             setError("practice.orderNotSaved")
-            if (!template) checkAttempts()
         }
     }
     const items = order?.items ?? savedItems
@@ -161,7 +160,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
         } catch {
             setError("practice.failure")
             setOrder(null)
-            checkAttempts()
+            reload()
         } finally {
             setBusy(false)
         }
@@ -178,7 +177,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
             return
         await run(async () => {
             await practiceApi.remove(item ? path + "/item/" + item.id : path)
-            if (!item) navigate(getRoutePractice(template), { replace: true })
+            if (!item) navigate(library, { replace: true })
         }, Boolean(item))
     }
     function copy(convert = false) {
@@ -205,7 +204,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
     return (
         <>
             <PageHeader
-                title={<span className="break-words">{row.title}</span>}
+                title={<span className="flex flex-wrap items-center gap-2.5"><span className="[overflow-wrap:anywhere]">{row.title}</span><PracticeSubject id={row.subject_id} /></span>}
                 documentTitle={row.title}
                 description={
                     row.description && (
@@ -217,7 +216,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 breadcrumbs={[
                     {
                         label: t(template ? "practice.templates" : "practice.practices"),
-                        to: getRoutePractice(template),
+                        to: library,
                     },
                     { label: row.title },
                 ]}
@@ -226,7 +225,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                         {!template && !preview && (
                             <>
                                 <PracticeAccess row={row} />
-                                <Link to="?attempts=1" className={buttonVariants({ variant: "outline" })}>
+                                <Link state={{ library }} to="?attempts=1" className={buttonVariants({ variant: "outline" })}>
                                     <ClipboardList />
                                     {t("practice.attempts")}
                                 </Link>
@@ -562,7 +561,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                         <ItemEditor
                             path={path}
                             started={started}
-                            checkAttempts={checkAttempts}
+                            checkAttempts={reload}
                             item={dialog === "new" ? undefined : dialog}
                             close={() => {
                                 setInsertAfter(undefined)

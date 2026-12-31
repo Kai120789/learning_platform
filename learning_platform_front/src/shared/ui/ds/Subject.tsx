@@ -13,8 +13,8 @@ export function SubjectTag({ id, title, className, size = "md" }: { id?: number 
             )}
             style={{ backgroundColor: `var(--subj-${slot}-bg)`, color: `var(--subj-${slot})` }}
         >
-            <span className="size-1.5 rounded-full bg-current" aria-hidden />
-            {title}
+            <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
+            <span className="truncate">{title}</span>
         </span>
     )
 }

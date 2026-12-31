@@ -14,7 +14,9 @@ import {
     Repeat2,
     Timer,
 } from "lucide-react"
-import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
+import { PracticeSubject } from "./PracticeSubject"
+import { useLibraryReturn } from "@/entities/practice/useLibrary"
+import { getRoutePracticeDetail } from "@/app/router/routePaths"
 import { practiceApi, type Attempt, type Preview, type Session } from "@/entities/practice/api"
 import { usePractice } from "@/entities/practice/usePractice"
 import { Button } from "@/shared/ui/button"
@@ -72,17 +74,35 @@ function pendingResult(data: Session | Attempt) {
     return !!data && ("attempt" in data ? data.attempt : data)?.status === "SUBMITTED"
 }
 
+// The student API has no preview-by-ID route. Revalidate the source page first.
+// A direct link or a practice that moved out of a filter needs the legacy list.
+function useStudentPreview(id: number, enabled = true) {
+    const { state } = useLocation()
+    const source = state?.previewPath
+    const page = usePractice<{ practices: Preview[] }>(enabled && source ? source : null)
+    const row = page.data?.practices?.find(item => item.practice_id === id)
+    const fallback = usePractice<Preview[]>(enabled && !row && !page.loading && !page.failed ? "/student" : null)
+    return {
+        row: row ?? fallback.data?.find(item => item.practice_id === id),
+        loading: page.loading || fallback.loading,
+        failed: page.failed || fallback.failed,
+        reload: page.failed ? page.reload : fallback.reload,
+    }
+}
+
 function Overview({ id }: { id: number }) {
     const { t, i18n } = useTranslation()
     const navigate = useNavigate()
     const history = usePractice<Attempt[]>("/" + id + "/attempt/my", pendingHistory)
-    const preview = usePractice<Preview[]>("/student")
+    const preview = useStudentPreview(id)
+    const library = useLibraryReturn()
+    const { state } = useLocation()
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState(false)
     const [now, setNow] = useState(() => Date.now())
     const attempts = history.data ?? []
     const latest = attempts[0]
-    const row = preview.data?.find((p) => p.practice_id === id)
+    const row = preview.row
     const expires = latest?.status === "IN_PROGRESS" ? latest.expires_at : null
     useEffect(() => {
         const next = [expires, row?.start_time, row?.access_end_time]
@@ -109,7 +129,7 @@ function Overview({ id }: { id: number }) {
         return (
             <EmptyState
                 title={t("interface.practice.notFound")}
-                action={<Link to={getRoutePractice()}>{t("practice.back")}</Link>}
+                action={<Link to={library}>{t("practice.back")}</Link>}
             />
         )
     const max = row.max_attempts == null ? null : row.max_attempts + row.additional_attempts
@@ -153,7 +173,7 @@ function Overview({ id }: { id: number }) {
         setError(false)
         try {
             if (!active) await practiceApi.start(id)
-            navigate("?attempt=current")
+            navigate("?attempt=current", { state })
         } catch {
             setError(true)
             history.reload()
@@ -165,10 +185,11 @@ function Overview({ id }: { id: number }) {
     return (
         <>
             <PageHeader
-                title={row.title}
+                title={<span className="flex flex-wrap items-center gap-2.5"><span className="[overflow-wrap:anywhere]">{row.title}</span><PracticeSubject id={row.subject_id} /></span>}
+                documentTitle={row.title}
                 description={row.description}
                 breadcrumbs={[
-                    { label: t("practice.practices"), to: getRoutePractice() },
+                    { label: t("practice.practices"), to: library },
                     { label: row.title },
                 ]}
             />
@@ -232,6 +253,7 @@ function Overview({ id }: { id: number }) {
                                 <li key={item.id}>
                                     <Link
                                         className="flex flex-wrap items-center gap-3 rounded-xl px-4 py-4 hover:bg-surface-2 sm:gap-5 sm:px-5"
+                                        state={state}
                                         to={"?attempt=" + (open && !timedOut ? "current" : item.id)}
                                     >
                                         <div className="min-w-0 flex-1">
@@ -272,13 +294,15 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
     const { state } = useLocation()
     const practice = result && "attempt" in result ? result.practice : null
     const data = result && "attempt" in result ? result.attempt : result
-    const preview = usePractice<Preview[]>(data && !practice ? "/student" : null)
+    const preview = useStudentPreview(id, !!data && !practice)
+    const library = useLibraryReturn()
     const userId = useAppSelector(getUserFullData)?.user.userID
-    const title = practice?.title ?? preview.data?.find((row) => row.practice_id === id)?.title
+    const title = practice?.title ?? preview.row?.title
     const back = (
         <Link
             className="inline-flex items-center gap-2 text-sm text-accent-foreground"
             to={getRoutePracticeDetail(id)}
+            state={state}
             replace
         >
             <ArrowLeft className="size-4" />
@@ -298,7 +322,7 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
         <>
             <PageHeader
                 breadcrumbs={[
-                    { label: t("practice.practices"), to: getRoutePractice() },
+                    { label: t("practice.practices"), to: library },
                     { label: title ?? t("attempt.overview"), to: getRoutePracticeDetail(id) },
                     { label: t("attempt.number", { n: data.attempt_number }) },
                 ]}

@@ -307,6 +307,8 @@ const tutorSlice = createSlice({
             }
         })
         builder.addCase(getTutorStudents.pending, (state, action) => {
+            state.studentsRequestId = action.meta.requestId
+            state.studentsFailed = false
             state.isStudentsLoading = true
             state.error = ""
             if (!action.meta.arg.append && state.teaching) {
@@ -314,10 +316,13 @@ const tutorSlice = createSlice({
             }
         })
         builder.addCase(getTutorStudents.rejected, (state, action) => {
+            if (state.studentsRequestId !== action.meta.requestId) return
+            state.studentsFailed = !action.meta.aborted
             state.isStudentsLoading = false
             state.error = action.payload as string
         })
         builder.addCase(getTutorStudents.fulfilled, (state, action) => {
+            if (state.studentsRequestId !== action.meta.requestId) return
             state.isStudentsLoading = false
             state.error = ""
             const students = (action.payload.students ?? []).map(mapTutorStudent)

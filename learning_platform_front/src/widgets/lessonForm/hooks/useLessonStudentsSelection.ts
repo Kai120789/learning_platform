@@ -72,7 +72,7 @@ export function useLessonStudentsSelection({
     useEffect(() => {
         if (!isOpen) return
 
-        let cancelled = false
+        const controller = new AbortController()
         const fetchUsers = async () => {
             setIsSearchLoading(true)
             const response = await dispatch(getUsersWithPagination({
@@ -80,8 +80,8 @@ export function useLessonStudentsSelection({
                 page: searchPage,
                 limit: SEARCH_LIMIT,
                 role: UserRoleEnum.STUDENT,
-            }))
-            if (cancelled) return
+            }, { signal: controller.signal }))
+            if (controller.signal.aborted) return
 
             if (response.meta.requestStatus === "fulfilled") {
                 const payload = response.payload as GetUsersWithPaginationResponse
@@ -113,9 +113,7 @@ export function useLessonStudentsSelection({
         }
 
         void fetchUsers()
-        return () => {
-            cancelled = true
-        }
+        return () => controller.abort()
     }, [debouncedSearch, dispatch, isOpen, searchPage, seedKey])
 
     const selectedUserIDs = useMemo(

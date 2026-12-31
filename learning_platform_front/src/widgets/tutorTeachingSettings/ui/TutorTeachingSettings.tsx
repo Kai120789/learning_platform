@@ -1,5 +1,10 @@
+import { Input } from "@/shared/ui/Input"
+import { NativeSelect } from "@/shared/ui/NativeSelect"
+import { Pagination } from "@/shared/ui/Pagination"
+import { ErrorState } from "@/shared/ui/States"
+import { PAGE_SIZE, usePageSearch } from "@/shared/lib/usePageSearch"
 import { getIntlLocale } from "@/shared/lib/dateLocale"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Clock, Pencil, Plus, Trash2 } from "lucide-react"
 import { useAppDispatch, useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
@@ -38,6 +43,15 @@ export function TutorTeachingSettings() {
     const teaching = useAppSelector(getTutorTeaching)
     const isLoading = useAppSelector(getTutorIsTeachingLoading)
     const isStudentsLoading = useAppSelector(getTutorIsStudentsLoading)
+    const studentsFailed = useAppSelector(state => state.tutor.studentsFailed)
+    const studentsPanel = useRef<HTMLElement>(null)
+    const [page, setPage] = useState(1)
+    const [search, setSearch] = useState("")
+    const [days, setDays] = useState("")
+    const [version, setVersion] = useState(0)
+    const refresh = () => setVersion(v => v + 1)
+    const query = usePageSearch(search)
+    const fetching = isStudentsLoading || query === null
     const allSubjects = useAppSelector(getSubjects) ?? []
     const confirm = useConfirm()
 
@@ -50,10 +64,18 @@ export function TutorTeachingSettings() {
     useEffect(() => {
         if (userId) {
             dispatch(getOneTutor({ tutorId: userId, purpose: "teaching" }))
-            dispatch(getTutorStudents({ page: 1, limit: 50 }))
         }
     }, [dispatch, userId])
 
+
+    useEffect(() => {
+        if (!userId || query === null) return
+        const task = dispatch(getTutorStudents({
+            page, limit: PAGE_SIZE, search: query || undefined,
+            interactedWithinDays: days ? Number(days) : undefined,
+        }))
+        return () => task.abort()
+    }, [userId, query, days, dispatch, page, version])
 
     const selectedSubjects = allSubjects.filter(subject => selectedSubjectIds.includes(subject.id))
 
@@ -124,6 +146,7 @@ export function TutorTeachingSettings() {
         })
         if (!ok) return
         const response = await dispatch(deleteOneTutorStudent(studentId))
+        refresh()
         if (response.meta.requestStatus === "fulfilled") {
             dispatch(notificationActions.addNotification({
                 message: t("tutors.studentDeleteSuccess"),
@@ -264,10 +287,11 @@ export function TutorTeachingSettings() {
                 )}
             </section>
 
-            <section className="overflow-hidden rounded-lg border border-border bg-background">
+            <section ref={studentsPanel} className="scroll-mt-24 overflow-hidden rounded-lg border border-border bg-background">
                 <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                     <div className="space-y-1">
-                        <h3 className="text-sm font-medium">{t("tutors.myStudents")}</h3>
+                        <h3 className="text-sm font-medium">{t("tutors.myStudents")}
+                            {!fetching && !studentsFailed && <span className="num ml-2 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">{teaching?.studentsCount ?? 0}</span>}</h3>
                         <p className="text-xs text-muted-foreground">{t("tutors.myStudentsHint")}</p>
                     </div>
                     <Button
@@ -279,13 +303,24 @@ export function TutorTeachingSettings() {
                         {t("tutors.addStudent")}
                     </Button>
                 </div>
-                {isStudentsLoading && (teaching?.students.length ?? 0) === 0 ? (
+                <div className="grid gap-2 px-4 pb-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                    <Input type="search" value={search} placeholder={t("paging.find")} aria-label={t("paging.find")}
+                        onChange={event => { setSearch(event.target.value); setPage(1) }} />
+                    <NativeSelect aria-label={t("paging.last")} value={days}
+                        onChange={event => { setDays(event.target.value); setPage(1) }}>
+                        <option value="">{t("paging.anytime")}</option>
+                        <option value="7">{t("paging.week")}</option>
+                        <option value="30">{t("paging.month")}</option>
+                        <option value="90">{t("paging.quarter")}</option>
+                    </NativeSelect>
+                </div>
+                {fetching ? (
                     <div className="px-4 pb-4 text-sm text-muted-foreground">
                         {t("common.loading")}
                     </div>
-                ) : (teaching?.students.length ?? 0) === 0 ? (
+                ) : studentsFailed ? <ErrorState onRetry={refresh} /> : (teaching?.students.length ?? 0) === 0 ? (
                     <div className="px-4 pb-4 text-sm text-muted-foreground">
-                        {t("tutors.emptyStudents")}
+                        {t(days || search ? "tutors.noStudentsFound" : "tutors.emptyStudents")}
                     </div>
                 ) : (
                     <div className="divide-y divide-border px-4 pb-2">
@@ -328,6 +363,10 @@ export function TutorTeachingSettings() {
                         ))}
                     </div>
                 )}
+                <Pagination className="px-4 pb-4" count={fetching || studentsFailed ? undefined : teaching?.studentsCount} page={page} onPage={next => {
+                    setPage(next)
+                    studentsPanel.current?.scrollIntoView({ block: "start" })
+                }} />
             </section>
 
             {subjectsDialogOpen && <TutorSubjectsDialog
@@ -351,7 +390,7 @@ export function TutorTeachingSettings() {
             <TutorAddStudentsDialog
                 isOpen={studentsDialogOpen}
                 setIsOpen={setStudentsDialogOpen}
-                existingIds={(teaching?.students ?? []).map((item) => item.student.id)}
+                onAdded={refresh}
             />
         </div>
     )

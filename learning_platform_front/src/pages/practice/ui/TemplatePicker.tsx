@@ -38,7 +38,7 @@ export function TemplatePicker({ row, items, close }: { row: Practice; items: It
                 open(copy.id)
                 return
             }
-            const draft = await practiceApi.create(false, { title: row.title, description: row.description })
+            const draft = await practiceApi.create(false, { title: row.title, description: row.description, subject_id: row.subject_id })
             setPartial(draft.id)
             for (const item of items.filter((item) => selected.includes(item.id))) {
                 const { type, content, grading_type, max_score } = item

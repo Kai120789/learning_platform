@@ -1,3 +1,4 @@
+import type { UserShortInfo } from "@/entities/user"
 import { $api } from "@/app/providers/storeProvider/config/api"
 
 export const types = [
@@ -41,8 +42,12 @@ export function mediaIDs(item: Item) {
         (m) => m.media_object_id,
     )
 }
-export type Title = { title: string; description: string | null }
+export type Title = { title: string; description: string | null; subject_id: number | null }
+export type PracticeListData = { count: number; practices?: (Practice | Preview)[]; practice_templates?: Practice[] }
+export type AttemptsPage<T> = { count: number; attempts: T[] }
+export type StudentsPage = { count: number; students: Access[] }
 export type Practice = Title & {
+    has_attempts?: boolean
     id: number
     start_time?: string | null
     end_time?: string | null
@@ -64,6 +69,7 @@ export type Preview = Title & {
     last_attempt_status: "IN_PROGRESS" | "SUBMITTED" | "CHECKED" | "RETURNED" | null
 }
 export type Access = {
+    student?: UserShortInfo
     student_id: number
     access_end_time: string | null
     used_attempts_count: number
@@ -81,6 +87,8 @@ export type Answer = {
 }
 export type Draft = { practice_item_id: number; answer: Answer; media_object_ids: string[] }
 export type PendingAttempt = {
+    student?: UserShortInfo
+    subject_id: number | null
     practice_attempt_id: number
     practice_id: number
     practice_title: string
@@ -107,6 +115,7 @@ export type ReviewEntry = {
     media_reviews: { practice_attempt_answer_media_id: number; annotations: { objects: Annotation[] } }[]
 }
 export type Attempt = {
+    student?: UserShortInfo
     student_id: number | null
     checked_at: string | null
     id: number
@@ -192,15 +201,16 @@ export const practiceApi = {
     completeReview: (path: string, comment: string) =>
         $api.post(base + path + "/review/complete", { comment }),
     returnAttempt: (path: string, comment: string) => $api.post(base + path + "/return", { comment }),
-    async upload(files: File[], progress?: (percent: number) => void) {
+    async upload(file: File, signal: AbortSignal, onProgress: (progress: number) => void) {
         const body = new FormData()
-        files.forEach((file) => body.append("files", file))
+        body.append("files", file)
         const ids = (
             await $api.post<string[]>(base + "/media", body, {
-                onUploadProgress: progress ? (e) => progress(Math.round((e.progress ?? 0) * 100)) : undefined,
+                signal,
+                onUploadProgress: ({ progress }) => onProgress(progress ?? 0),
             })
         ).data
-        if (!Array.isArray(ids) || ids.length !== files.length || ids.some((id) => !id))
+        if (!Array.isArray(ids) || ids.length !== 1 || ids.some((id) => !id))
             throw new Error("Invalid media response")
         return ids
     },

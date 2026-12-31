@@ -33,6 +33,7 @@
     "lucide-react": "^1.17.0",
     "mathlive": "^0.112.1",
     "motion": "^12.42.2",
+    "pdfjs-dist": "^6.5.438",
     "popover": "^2.4.1",
     "radix-ui": "^1.4.3",
     "react": "^19.2.6",

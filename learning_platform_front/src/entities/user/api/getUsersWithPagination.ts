@@ -10,11 +10,12 @@ export const getUsersWithPagination = createAsyncThunk<
     { rejectValue: string }
 >(
     'getUsersWithPagination',
-    async (request, { rejectWithValue }) => {
+    async (request, { rejectWithValue, signal }) => {
         try {
             const response = await $api.get<GetUsersWithPaginationResponse>(
                 `${import.meta.env.VITE_SERVER_ENDPOINT}/api/user/`,
                 {
+                    signal,
                     params: {
                         search: request.search,
                         page: request.page,

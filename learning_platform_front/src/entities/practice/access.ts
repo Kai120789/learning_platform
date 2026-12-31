@@ -1,51 +1,91 @@
-import { $api } from "@/app/providers/storeProvider/config/api"
-import type { GroupResponse } from "@/entities/group/types/types"
-import type { GetTutorStudentsResponse } from "@/entities/tutor/types/types"
-import { getUsersShortInfo } from "@/entities/user/api/getUsersShortInfo"
-import type { UserShortInfo } from "@/entities/user/types/types"
-import { practiceApi, type Access } from "./api"
+import { useEffect, useState } from "react"
+import { fetchTutorStudents } from "@/entities/tutor/api/getTutorStudents"
+import type { UserShortInfo } from "@/entities/user"
+import { PAGE_SIZE, usePageSearch } from "@/shared/lib/usePageSearch"
+import { practiceApi, type Access, type StudentsPage } from "./api"
 
-const api = import.meta.env.VITE_SERVER_ENDPOINT + "/api"
+type Entry = { student: UserShortInfo; granted: boolean; access?: Access }
+type Roster = { rows: Entry[]; count: number }
+type Request = { id: number; adding: boolean; page: number; search: string }
 
-export async function loadStudents(signal: AbortSignal, ids?: number[]) {
-    const missing = ids && new Set(ids)
-    const students: UserShortInfo[] = []
-    let loaded = 0
-    for (let page = 1; ; page++) {
-        const { data } = await $api.get<GetTutorStudentsResponse>(api + "/tutor/student", {
-            params: { page, limit: 50 },
-            signal,
-        })
-        if (!data.students?.length) break
-        for (const { student } of data.students) {
-            if (!missing || missing.delete(student.id)) students.push(student)
+async function fetchPage({ id, adding, page, search }: Request, signal: AbortSignal): Promise<Roster> {
+    if (adding) {
+        const data = await fetchTutorStudents({ page, limit: PAGE_SIZE, search, practiceId: id }, signal)
+        return {
+            rows: (data.students ?? []).map((row) => ({ student: row.student, granted: !!row.has_access })),
+            count: data.count,
         }
-        loaded += data.students.length
-        if (missing?.size === 0 || loaded >= data.count) break
     }
-    return students
+    const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE), search })
+    const data = await practiceApi.read<StudentsPage>("/" + id + "/students?" + query, signal)
+    return {
+        rows: (data.students ?? []).map((access) => ({
+            student: access.student ?? { id: access.student_id, name: "", surname: "" },
+            granted: true,
+            access,
+        })),
+        count: data.count,
+    }
 }
 
-export async function studentDirectory(signal: AbortSignal) {
-    const [students, groups] = await Promise.all([
-        loadStudents(signal),
-        $api.get<GroupResponse[] | null>(api + "/group/tutor", { signal }).then((res) => res.data ?? []),
-    ])
-    const people = new Map<number, UserShortInfo>()
-    for (const student of students) people.set(student.id, student)
-    for (const group of groups) for (const user of group.users ?? []) people.set(user.id, user)
-    return { people, groups }
+export function useRoster(id: number, adding: boolean, page: number, search: string, selectedOnly: boolean) {
+    const [version, setVersion] = useState(0)
+    const query = usePageSearch(search)
+    const key = JSON.stringify([id, adding, page, query, version])
+    const [result, setResult] = useState<{ key: string; data?: Roster }>()
+    useEffect(() => {
+        if (query === null || selectedOnly) return
+        const controller = new AbortController()
+        fetchPage({ id, adding, page, search: query }, controller.signal)
+            .then((data) => {
+                if (!controller.signal.aborted) setResult({ key, data })
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setResult({ key })
+            })
+        return () => controller.abort()
+    }, [key, id, adding, page, query, selectedOnly])
+    const current = result?.key === key ? result : undefined
+    return {
+        data: current?.data,
+        loading: !selectedOnly && !current,
+        failed: !selectedOnly && !!current && !current.data,
+        reload: () => setVersion((v) => v + 1),
+    }
 }
 
-export async function accessDirectory(id: number, signal: AbortSignal) {
-    const [access, { people, groups }] = await Promise.all([
-        practiceApi.read<Access[] | null>("/" + id + "/students", signal),
-        studentDirectory(signal),
-    ])
-    const missing = (access ?? []).map((row) => row.student_id).filter((id) => !people.has(id))
-    if (missing.length && !signal.aborted) {
-        const others = await getUsersShortInfo(missing).catch(() => [])
-        for (const user of others) people.set(user.id, user)
+// Members of selected groups may be outside the tutor's student list.
+// Only resolve the overlap when the tutor explicitly adds a group.
+export function useGrantedIDs(id: number, enabled: boolean) {
+    const [version, setVersion] = useState(0)
+    const [result, setResult] = useState<{ version: number; ids?: Set<number> }>()
+    useEffect(() => {
+        if (!enabled) return
+        const controller = new AbortController()
+        async function read() {
+            const ids = new Set<number>()
+            for (let page = 1; ; page++) {
+                const data = await practiceApi.read<StudentsPage>(
+                    "/" + id + "/students?page=" + page + "&limit=100",
+                    controller.signal,
+                )
+                for (const row of data.students ?? []) ids.add(row.student_id)
+                if (!data.students?.length || page * 100 >= data.count) return ids
+            }
+        }
+        read()
+            .then((ids) => {
+                if (!controller.signal.aborted) setResult({ version, ids })
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setResult({ version })
+            })
+        return () => controller.abort()
+    }, [enabled, id, version])
+    return {
+        ids: enabled ? result?.ids : undefined,
+        loading: enabled && result?.version !== version,
+        failed: enabled && result?.version === version && !result.ids,
+        reload: () => setVersion((v) => v + 1),
     }
-    return { access: access ?? [], students: [...people.values()], groups }
 }

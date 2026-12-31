@@ -1,10 +1,22 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ArrowLeft, ChevronRight, ClipboardCheck, History, RefreshCw, Search, X } from "lucide-react"
 import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
-import { studentDirectory } from "@/entities/practice/access"
-import { practiceApi, type Attempt, type PendingAttempt, type Practice } from "@/entities/practice/api"
+import { getAllGroups, type GroupData } from "@/entities/group"
+import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
+import { getUsersShortInfo } from "@/entities/user/api/getUsersShortInfo"
+import type { UserShortInfo } from "@/entities/user"
+import { Pagination } from "@/shared/ui/Pagination"
+import { libraryQuery, useLibrary, useLibraryReturn } from "@/entities/practice/useLibrary"
+import { PracticeSubject } from "./PracticeSubject"
+import {
+    practiceApi,
+    type Attempt,
+    type AttemptsPage,
+    type PendingAttempt,
+    type Practice,
+} from "@/entities/practice/api"
 import { usePractice } from "@/entities/practice/usePractice"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
@@ -12,33 +24,31 @@ import { NativeSelect } from "@/shared/ui/NativeSelect"
 import { PageHeader } from "@/shared/ui/PageHeader"
 import { EmptyState, ErrorState, ListSkeleton } from "@/shared/ui/States"
 import { TutorReview } from "./TutorReview"
-import type { GroupResponse } from "@/entities/group/types/types"
 import { PracticeStatus } from "./PracticeStatus"
 
-function useDirectory() {
+function useStudentName(id?: number | null, known?: UserShortInfo) {
     const { t } = useTranslation()
-    const [groups, setGroups] = useState<GroupResponse[]>([])
-    const [names, setNames] = useState(new Map<number, string>())
+    const { state } = useLocation()
+    const [person, setPerson] = useState<UserShortInfo>()
+    const cached = known?.id === id ? known : state?.student?.id === id ? state?.student : undefined
     useEffect(() => {
-        const controller = new AbortController()
-        studentDirectory(controller.signal)
-            .then(({ people, groups }) => {
-                if (controller.signal.aborted) return
-                const result = new Map<number, string>()
-                for (const student of people.values()) {
-                    result.set(student.id, [student.name, student.surname].filter(Boolean).join(" "))
-                }
-                setNames(result)
-                setGroups(groups)
+        if (!id || cached) return
+        let active = true
+        getUsersShortInfo([id])
+            .then(([student]) => {
+                if (active) setPerson(student)
             })
-            .catch(() => {
-                // Attempts are still available by student ID if the directory is offline.
-            })
-        return () => controller.abort()
-    }, [])
-    const name = (id: number | null) =>
-        id == null ? t("tutorAttempts.unknown") : names.get(id) || t("access.unknown", { id })
-    return { name, groups }
+            .catch(() => undefined)
+        return () => {
+            active = false
+        }
+    }, [id, cached])
+    const student = cached ?? (person?.id === id ? person : undefined)
+    return student ? displayName(student) : id ? t("access.unknown", { id }) : t("tutorAttempts.unknown")
+}
+
+function displayName(student: UserShortInfo) {
+    return [student.name, student.surname].filter(Boolean).join(" ")
 }
 
 function date(value: string, language: string) {
@@ -56,7 +66,8 @@ type Row = {
     practiceTitle?: string
     attemptId: number
     number: number
-    studentId?: number
+    person?: UserShortInfo
+    subjectId?: number | null
     student: string
     status: Attempt["status"]
     time: string | null
@@ -66,54 +77,52 @@ type Row = {
 type FeedProps = {
     tabs?: ReactNode
     studentFilter?: ReactNode
-    groups?: GroupResponse[]
+    groups?: GroupData[]
+    library: ReturnType<typeof useLibrary>
+    count?: number
     rows: Row[]
     loading: boolean
     failed?: boolean
     reload: () => void
 }
 
-function AttemptFeed({ groups, tabs, studentFilter, rows, loading, failed, reload }: FeedProps) {
+function AttemptFeed({
+    library,
+    count,
+    groups,
+    tabs,
+    studentFilter,
+    rows,
+    loading,
+    failed,
+    reload,
+}: FeedProps) {
     const { t, i18n } = useTranslation()
-    const [params, setParams] = useSearchParams()
+    const { params, query, filter, clear, page, onPage, waiting } = library
+    const location = useLocation()
     const queue = !!tabs
-    const query = params.get("q") ?? ""
     const status = queue ? "" : (params.get("status") ?? "")
-    const search = query.trim().toLowerCase()
     const group = queue ? params.get("group") : null
-    const members = groups?.find((g) => String(g.id) === group)?.users
-    const visible = rows.filter(
-        (row) =>
-            (!status || row.status === status) &&
-            (!group || members?.some((user) => user.id === row.studentId)) &&
-            [row.student, row.practiceTitle].some((value) => value?.toLowerCase().includes(search)),
-    )
-    const queueIds = queue ? visible.map((entry) => entry.attemptId) : undefined
-    function filter(key: string, value: string) {
-        const next = new URLSearchParams(params)
-        if (value) next.set(key, value)
-        else next.delete(key)
-        setParams(next, { replace: true })
-    }
+    const filtered = !!(query || status || group || studentFilter)
     const label = t(queue ? "tutorAttempts.searchQueue" : "tutorAttempts.search")
     return (
         <>
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                 {tabs ?? (
                     <div className="flex flex-wrap items-center gap-2">
                         <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
                             {t("practice.attempts")}
-                            {!loading && !failed && (
+                            {!loading && !waiting && !failed && (
                                 <span className="num rounded-md bg-muted px-2 py-0.5 text-sm font-medium text-muted-foreground">
-                                    {visible.length}
+                                    {count ?? 0}
                                 </span>
                             )}
                         </h2>
                         {studentFilter}
                     </div>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative min-w-0 flex-1 md:w-64 md:flex-auto">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="relative min-w-0 flex-1 xl:w-64 xl:flex-auto">
                         <Search
                             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                             aria-hidden
@@ -172,32 +181,23 @@ function AttemptFeed({ groups, tabs, studentFilter, rows, loading, failed, reloa
                     </Button>
                 </div>
             </div>
-            {loading ? (
+            {loading || waiting ? (
                 <ListSkeleton />
             ) : failed ? (
                 <ErrorState onRetry={reload} />
-            ) : !visible.length ? (
+            ) : !rows.length ? (
                 <EmptyState
                     icon={queue ? <ClipboardCheck /> : <History />}
                     title={t(
-                        search || status || group
+                        filtered
                             ? "practice.noResults"
                             : queue
                               ? "tutorAttempts.emptyQueue"
                               : "tutorAttempts.empty",
                     )}
                     action={
-                        search || status || group ? (
-                            <Button
-                                variant="outline"
-                                onClick={() => {
-                                    const next = new URLSearchParams(params)
-                                    next.delete("q")
-                                    next.delete("status")
-                                    next.delete("group")
-                                    setParams(next, { replace: true })
-                                }}
-                            >
+                        filtered ? (
+                            <Button variant="outline" onClick={clear}>
                                 {t("tutorAttempts.clear")}
                             </Button>
                         ) : undefined
@@ -205,7 +205,7 @@ function AttemptFeed({ groups, tabs, studentFilter, rows, loading, failed, reloa
                 />
             ) : (
                 <ul className="divide-y rounded-xl border bg-card">
-                    {visible.map((row) => {
+                    {rows.map((row) => {
                         const next = new URLSearchParams(params)
                         next.set("attempt", String(row.attemptId))
                         const number = t("attempt.number", { n: row.number })
@@ -218,7 +218,7 @@ function AttemptFeed({ groups, tabs, studentFilter, rows, loading, failed, reloa
                             <li key={row.attemptId}>
                                 <Link
                                     className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-xl p-4 text-sm hover:bg-surface-2 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_auto_auto]"
-                                    state={queue ? { remaining: queueIds } : undefined}
+                                    state={{ library: location.state?.library, student: row.person }}
                                     to={getRoutePracticeDetail(row.practiceId) + "?" + next}
                                 >
                                     <div className="flex min-w-0 items-center gap-3">
@@ -229,9 +229,12 @@ function AttemptFeed({ groups, tabs, studentFilter, rows, loading, failed, reloa
                                             {initials}
                                         </span>
                                         <div className="min-w-0 space-y-1">
-                                            <p className="line-clamp-2 font-semibold [overflow-wrap:anywhere] group-hover:text-accent-foreground">
-                                                {row.practiceTitle || row.student}
-                                            </p>
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <p className="line-clamp-2 font-semibold [overflow-wrap:anywhere] group-hover:text-accent-foreground">
+                                                    {row.practiceTitle || row.student}
+                                                </p>
+                                                <PracticeSubject id={row.subjectId} />
+                                            </div>
                                             <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
                                                 {row.practiceTitle && row.student + " · "}
                                                 {number}
@@ -262,6 +265,7 @@ function AttemptFeed({ groups, tabs, studentFilter, rows, loading, failed, reloa
                     })}
                 </ul>
             )}
+            <Pagination page={page} count={count} onPage={onPage} disabled={loading} />
         </>
     )
 }
@@ -269,39 +273,62 @@ function AttemptFeed({ groups, tabs, studentFilter, rows, loading, failed, reloa
 export function PendingAttempts({
     tabs,
     queue,
+    library,
 }: {
     tabs: ReactNode
-    queue: ReturnType<typeof usePractice<PendingAttempt[] | null>>
+    queue: ReturnType<typeof usePractice<AttemptsPage<PendingAttempt>>>
+    library: ReturnType<typeof useLibrary>
 }) {
-    const { name, groups } = useDirectory()
-    const rows = (queue.data ?? []).map(
+    const { t } = useTranslation()
+    const groups = useAppSelector(getAllGroups)
+    const rows = (queue.data?.attempts ?? []).map(
         (entry): Row => ({
             practiceId: entry.practice_id,
             practiceTitle: entry.practice_title,
             attemptId: entry.practice_attempt_id,
             number: entry.attempt_number,
-            studentId: entry.student_id,
-            student: name(entry.student_id),
+            subjectId: entry.subject_id,
+            person: entry.student,
+            student: entry.student
+                ? displayName(entry.student)
+                : entry.student_id
+                  ? t("access.unknown", { id: entry.student_id })
+                  : t("tutorAttempts.unknown"),
             time: entry.submitted_at,
             status: "SUBMITTED",
         }),
     )
-    return <AttemptFeed groups={groups} tabs={tabs} rows={rows} {...queue} />
+    return (
+        <AttemptFeed
+            library={library}
+            count={queue.data?.count}
+            groups={groups ?? []}
+            tabs={tabs}
+            rows={rows}
+            {...queue}
+        />
+    )
 }
 
 export function TutorAttempts({ id }: { id: number }) {
     const { t, i18n } = useTranslation()
-    const [params, setParams] = useSearchParams()
+    const library = useLibrary()
+    const { params } = library
+    const returnTo = useLibraryReturn()
     const attempt = Number(params.get("attempt"))
     const student = Number(params.get("student"))
     const pending = params.has("pending")
-    const { name } = useDirectory()
     const navigate = useNavigate()
-    const location = useLocation()
     const practice = usePractice<Practice>("/" + id)
     const path = "/" + id + "/attempt"
-    const list = usePractice<Attempt[] | null>(attempt ? null : path)
+    const list = usePractice<AttemptsPage<Attempt>>(
+        attempt || library.waiting ? null : path + libraryQuery(params, "history"),
+    )
     const detail = usePractice<Attempt>(attempt ? path + "/" + attempt : null)
+    const name = useStudentName(
+        attempt ? detail.data?.student_id : student,
+        attempt ? detail.data?.student : list.data?.attempts?.[0]?.student,
+    )
     const base = getRoutePracticeDetail(id)
     const from = new URLSearchParams(params)
     from.delete("attempt")
@@ -329,7 +356,7 @@ export function TutorAttempts({ id }: { id: number }) {
             </>
         )
     const crumbs = [
-        { label: t("practice.practices"), to: getRoutePractice() },
+        { label: t("practice.practices"), to: returnTo },
         { label: row.title, to: base },
     ]
     if (attempt && data) {
@@ -343,7 +370,7 @@ export function TutorAttempts({ id }: { id: number }) {
                             : [...crumbs, { label: backLabel, to: back }]),
                         { label: t("attempt.number", { n: data.attempt_number }) },
                     ]}
-                    title={name(data.student_id)}
+                    title={name}
                     description={t(data.submitted_at ? "attempt.sent" : "tutorAttempts.started", {
                         date: date(stamp, i18n.language),
                     })}
@@ -363,30 +390,25 @@ export function TutorAttempts({ id }: { id: number }) {
                     prompts={row.practice_items}
                     reload={async () => {
                         if (pending && data.status === "SUBMITTED") {
-                            const remaining: number[] | undefined = location.state?.remaining
                             const queue = await practiceApi
                                 .read<
-                                    PendingAttempt[] | null
-                                >("/attempt/pending", new AbortController().signal)
+                                    AttemptsPage<PendingAttempt>
+                                >("/attempt/pending" + libraryQuery(params, "queue"), new AbortController().signal)
                                 .catch(() => null)
-                            const next = queue?.find(
-                                (entry) =>
-                                    entry.practice_attempt_id !== attempt &&
-                                    (!remaining || remaining.includes(entry.practice_attempt_id)),
+                            const next = queue?.attempts?.find(
+                                (entry) => entry.practice_attempt_id !== attempt,
                             )
                             if (next) {
                                 const query = new URLSearchParams(params)
                                 query.set("attempt", String(next.practice_attempt_id))
                                 navigate(getRoutePracticeDetail(next.practice_id) + "?" + query, {
                                     replace: true,
-                                    state: remaining
-                                        ? {
-                                              remaining: remaining.filter(
-                                                  (id) => id !== next.practice_attempt_id,
-                                              ),
-                                          }
-                                        : undefined,
+                                    state: { student: next.student },
                                 })
+                                return
+                            }
+                            if (queue && !queue.attempts?.length) {
+                                navigate(back, { replace: true })
                                 return
                             }
                         }
@@ -396,24 +418,29 @@ export function TutorAttempts({ id }: { id: number }) {
             </>
         )
     }
-    const rows = (list.data ?? [])
-        .filter((entry) => !student || entry.student_id === student)
-        .map(
-            (entry): Row => ({
-                practiceId: id,
-                attemptId: entry.id,
-                number: entry.attempt_number,
-                student: name(entry.student_id),
-                time: entry.submitted_at ?? entry.started_at,
-                score: entry.score,
-                status: entry.status,
-            }),
-        )
+    const rows = (list.data?.attempts ?? []).map(
+        (entry): Row => ({
+            practiceId: id,
+            attemptId: entry.id,
+            number: entry.attempt_number,
+            person: entry.student,
+            student: entry.student
+                ? displayName(entry.student)
+                : entry.student_id
+                  ? t("access.unknown", { id: entry.student_id })
+                  : t("tutorAttempts.unknown"),
+            time: entry.submitted_at ?? entry.started_at,
+            score: entry.score,
+            status: entry.status,
+        }),
+    )
     return (
         <>
             <PageHeader breadcrumbs={[...crumbs, { label: t("practice.attempts") }]} title={row.title} />
             <AttemptFeed
                 rows={rows}
+                library={library}
+                count={list.data?.count}
                 {...list}
                 studentFilter={
                     !!student && (
@@ -421,14 +448,10 @@ export function TutorAttempts({ id }: { id: number }) {
                             variant="secondary"
                             size="sm"
                             className="max-w-full"
-                            aria-label={t("tutorAttempts.removeStudent", { name: name(student) })}
-                            onClick={() => {
-                                const next = new URLSearchParams(params)
-                                next.delete("student")
-                                setParams(next, { replace: true })
-                            }}
+                            aria-label={t("tutorAttempts.removeStudent", { name })}
+                            onClick={() => library.filter("student", "")}
                         >
-                            <span className="truncate">{name(student)}</span> <X />
+                            <span className="truncate">{name}</span> <X />
                         </Button>
                     )
                 }

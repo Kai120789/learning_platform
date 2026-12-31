@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useLocation, useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { ArrowLeft, CheckCheck, CloudAlert, CloudCheck, LoaderCircle, Send } from "lucide-react"
-import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
+import { useLibraryReturn } from "@/entities/practice/useLibrary"
+import { getRoutePracticeDetail } from "@/app/router/routePaths"
 import { practiceApi, type Attempt, type Session } from "@/entities/practice/api"
 import { useAnswers } from "@/entities/practice/useAnswers"
 import { cn } from "@/shared/lib/utils"
@@ -21,6 +22,8 @@ export function AttemptPage({ session }: { session: Session }) {
     const { t } = useTranslation()
     const { practice, attempt } = session
     const navigate = useNavigate()
+    const { state: routeState } = useLocation()
+    const library = useLibraryReturn()
     const [confirming, setConfirming] = useState(false)
     const [timeoutError, setTimeoutError] = useState(false)
     const [expired, setExpired] = useState(false)
@@ -74,6 +77,7 @@ export function AttemptPage({ session }: { session: Session }) {
                     navigate(back + "?attempt=" + attempt.id, {
                         replace: true,
                         state: {
+                            ...routeState,
                             timedOut: final.expires_at != null && final.submitted_at === final.expires_at,
                         },
                     })
@@ -90,7 +94,7 @@ export function AttemptPage({ session }: { session: Session }) {
             controller.abort()
             window.clearTimeout(retry)
         }
-    }, [expired, practice.id, attempt.id, back, navigate])
+    }, [expired, practice.id, attempt.id, back, navigate, routeState])
 
     function submit() {
         if (locked || uploads) return
@@ -108,7 +112,7 @@ export function AttemptPage({ session }: { session: Session }) {
         try {
             const revision = await flush()
             const result = await practiceApi.submit(practice.id, attempt.id, revision)
-            navigate(back + "?attempt=" + result.id, { replace: true })
+            navigate(back + "?attempt=" + result.id, { replace: true, state: routeState })
         } catch {
             setFailed(true)
         } finally {
@@ -122,7 +126,7 @@ export function AttemptPage({ session }: { session: Session }) {
             <PageHeader
                 title={practice.title}
                 breadcrumbs={[
-                    { label: t("practice.practices"), to: getRoutePractice() },
+                    { label: t("practice.practices"), to: library },
                     { label: practice.title, to: back },
                     { label: t("attempt.number", { n: attempt.attempt_number }) },
                 ]}
@@ -223,7 +227,7 @@ export function AttemptPage({ session }: { session: Session }) {
                                 >
                                     {t("attempt.retry")}
                                 </Button>
-                                <Button size="sm" variant="link" onClick={() => navigate(back)}>
+                                <Button size="sm" variant="link" onClick={() => navigate(back, { state: routeState })}>
                                     {t("attempt.overview")}
                                 </Button>
                             </div>
@@ -250,7 +254,7 @@ export function AttemptPage({ session }: { session: Session }) {
                 )}
             >
                 <div className="flex flex-wrap justify-between gap-3">
-                    <Button variant="outline" onClick={() => navigate(back)}>
+                    <Button variant="outline" onClick={() => navigate(back, { state: routeState })}>
                         <ArrowLeft />
                         {t("attempt.overview")}
                     </Button>
@@ -298,7 +302,7 @@ export function AttemptPage({ session }: { session: Session }) {
                         )}
                     </DialogDescription>
                     {expired ? (
-                        <Button variant="outline" onClick={() => navigate(back, { replace: true })}>
+                        <Button variant="outline" onClick={() => navigate(back, { replace: true, state: routeState })}>
                             {t("attempt.history")}
                         </Button>
                     ) : (
