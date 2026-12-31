@@ -81,9 +81,10 @@ function GapText({
                                         {key &&
                                             answer?.gaps?.[i]?.trim() &&
                                             key.trim() !== answer.gaps[i].trim() && (
-                                                <del className="min-w-0 rounded-md bg-[var(--status-danger-bg)] px-2 py-1 text-[var(--status-danger-fg)] underline decoration-destructive decoration-1 underline-offset-[-0.5ex] [text-decoration-skip-ink:none]">
-                                                    {answer.gaps[i]}
-                                                </del>
+                                                <span className="inline-flex min-w-0 items-center gap-1 rounded-md bg-[var(--status-danger-bg)] px-2 py-1 text-[var(--status-danger-fg)]">
+                                                    <span className="min-w-0">{answer.gaps[i]}</span>
+                                                    <X className="size-3.5 shrink-0" aria-label={t("review.mismatch")} />
+                                                </span>
                                             )}
                                         <span
                                             className={cn(

@@ -155,6 +155,7 @@
         "smaller": "Zoom out",
         "larger": "Zoom in",
         "mark": "Mark {{n}}",
+        "noComment": "The teacher marked this area without a comment.",
         "notes": "Annotations",
         "drawHint": "Mark an area on the photo and add a comment.",
         "empty": "No annotations on this photo.",

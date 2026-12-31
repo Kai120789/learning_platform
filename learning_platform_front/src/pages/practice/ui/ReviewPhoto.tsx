@@ -1,4 +1,4 @@
-import { useState, type PointerEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import {
     Check,
@@ -13,10 +13,12 @@ import {
     Square,
     Trash2,
     Undo2,
+    X,
 } from "lucide-react"
 import type { Annotation } from "@/entities/practice/api"
 import { Button } from "@/shared/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/Popover"
 import { Textarea } from "@/shared/ui/Textarea"
 import { cn } from "@/shared/lib/utils"
 
@@ -29,26 +31,29 @@ export type PhotoProps = {
     message?: string
 }
 const colors = ["#dc2626", "#2563eb", "#059669", "#d97706"]
-const tools = { pencil: Pencil, rectangle: Square, ellipse: Circle, erase: Eraser, pan: Hand }
+const tools = {
+    pencil: Pencil,
+    rectangle: Square,
+    ellipse: Circle,
+    erase: Eraser,
+    pan: Hand,
+}
 
-function Shapes({
-    objects,
-    active,
-    select,
-}: {
-    objects: Annotation[]
-    active?: string
-    select?: (id: string) => void
-}) {
+function markColor(mark: Annotation) {
+    return colors.includes(mark.color) ? mark.color : colors[0]
+}
+
+function Shapes({ objects, select }: { objects: Annotation[]; select?: (id: string) => void }) {
     return objects.map((m, i) => {
         const x = m.x * 1000,
             y = m.y * 1000,
             w = m.width * 1000,
             h = m.height * 1000
         const props = {
-            stroke: colors.includes(m.color) ? m.color : colors[0],
+            stroke: markColor(m),
             fill: "none",
-            strokeWidth: active === m.id ? 4 : 2.5,
+            // 4px on an 800px photo, independent of the selected tool or annotation.
+            strokeWidth: "max(1.5px, 0.5cqw)",
             vectorEffect: "non-scaling-stroke",
         }
         return (
@@ -74,76 +79,185 @@ function Shapes({
     })
 }
 
+// Try the other corners when adjacent marks would share a pin, especially on narrow photos.
+function pinPositions(objects: Annotation[], width: number, height: number) {
+    const placed: Point[] = []
+    for (const mark of objects) {
+        const x = mark.x * width - 16
+        const y = mark.y * height - 20
+        const right = x + Math.max(30, mark.width * width + 8)
+        const bottom = y + Math.max(30, mark.height * height + 16)
+        const underline = mark.type === "pencil" && mark.height * height < 12
+        const candidates: Point[] = [
+            [x, underline ? bottom : y],
+            [right, underline ? bottom : y],
+            [x, underline ? y : bottom],
+            [right, underline ? y : bottom],
+            [x - 30, y],
+            [x, y - 30],
+        ]
+        const positions = candidates.map<Point>(([left, top]) => [
+            Math.max(0, Math.min(left, width - 24)),
+            Math.max(0, Math.min(top, height - 24)),
+        ])
+        const free = positions.find(([left, top]) =>
+            placed.every(([px, py]) => Math.hypot(left - px, top - py) >= 28),
+        )
+        placed.push(free ?? positions[0])
+    }
+    return placed
+}
+
+function PhotoPins({
+    objects,
+    active,
+    select,
+    editing = false,
+}: {
+    objects: Annotation[]
+    active?: string
+    select: (id?: string) => void
+    editing?: boolean
+}) {
+    const { t } = useTranslation()
+    const layer = useRef<HTMLDivElement>(null)
+    const [[width, height], setSize] = useState<Point>([0, 0])
+    const hasPins = objects.length > 0
+    useEffect(() => {
+        if (!hasPins || !layer.current) return
+        const observer = new ResizeObserver(([entry]) => {
+            setSize([entry.contentRect.width, entry.contentRect.height])
+        })
+        observer.observe(layer.current)
+        return () => observer.disconnect()
+    }, [hasPins])
+    if (!hasPins) return null
+    const positions = pinPositions(objects, width, height)
+    return (
+        <div ref={layer} className="pointer-events-none absolute inset-0">
+            {width > 0 &&
+                height > 0 &&
+                objects.map((mark, i) => {
+                    const label = t("review.mark", { n: i + 1 })
+                    const selected = active === mark.id
+                    const pin = (
+                        <button
+                            type="button"
+                            key={mark.id}
+                            id={editing ? "pin-" + mark.id : undefined}
+                            onClick={editing ? () => select(mark.id) : undefined}
+                            aria-label={label}
+                            className={cn(
+                                "pointer-events-auto absolute grid size-6 cursor-pointer place-items-center rounded-full text-xs font-semibold text-white ring-2 ring-white outline-offset-2 outline-primary hover:brightness-90 focus-visible:outline-2",
+                                selected && "outline-2",
+                            )}
+                            style={{
+                                backgroundColor: markColor(mark),
+                                left: positions[i][0],
+                                top: positions[i][1],
+                            }}
+                        >
+                            {i + 1}
+                        </button>
+                    )
+                    if (editing) return pin
+                    return (
+                        <Popover
+                            key={mark.id}
+                            open={selected}
+                            onOpenChange={(open) => select(open ? mark.id : undefined)}
+                        >
+                            <PopoverTrigger asChild>{pin}</PopoverTrigger>
+                            <PopoverContent
+                                side="top"
+                                sideOffset={10}
+                                collisionPadding={12}
+                                hideWhenDetached
+                                aria-label={label}
+                                className="z-[60] max-w-[calc(100vw-1.5rem)] gap-1.5"
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="flex items-center gap-2 font-semibold">
+                                        <span
+                                            className="size-2.5 rounded-full"
+                                            style={{ backgroundColor: markColor(mark) }}
+                                        />
+                                        {label}
+                                    </span>
+                                    <Button
+                                        type="button"
+                                        size="icon-xs"
+                                        variant="ghost"
+                                        aria-label={t("v2.common.close")}
+                                        onClick={() => select()}
+                                    >
+                                        <X />
+                                    </Button>
+                                </div>
+                                <p className="max-h-[min(35dvh,16rem)] overflow-auto overscroll-contain whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                    {mark.comment?.trim() || t("review.noComment")}
+                                </p>
+                            </PopoverContent>
+                        </Popover>
+                    )
+                })}
+        </div>
+    )
+}
+
 export function ReviewPhoto({ link, ...props }: PhotoProps & { link: ReactNode }) {
     const { name, url, objects, change } = props
     const { t } = useTranslation()
     const [open, setOpen] = useState(false)
     const [failed, setFailed] = useState(false)
     const [active, setActive] = useState<string>()
-    function show(id?: string) {
-        setActive(id)
+    function show() {
+        setActive(undefined)
         setOpen(true)
     }
-    if (failed) return (
-        <div className="space-y-1 text-sm">
-            {link}
-            <p className="text-muted-foreground">{t("practice.previewFailed")}</p>
-        </div>
-    )
+    if (failed)
+        return (
+            <div className="space-y-1 text-sm">
+                {link}
+                <p className="text-muted-foreground">{t("practice.previewFailed")}</p>
+            </div>
+        )
 
     return (
         <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 {link}
-                <Button type="button" variant="outline" size="sm" onClick={() => show()}>
+                <Button type="button" variant="outline" size="sm" onClick={show}>
                     {change ? <Pencil /> : <Expand />}
                     {t(change ? "review.annotate" : "review.view")}
                 </Button>
             </div>
-            <button
-                type="button"
-                className="relative mx-auto block w-fit max-w-full cursor-zoom-in overflow-hidden rounded-lg border"
-                onClick={() => show()}
-            >
-                <img
-                    className="block h-auto w-auto max-w-full"
-                    loading="lazy"
-                    src={url}
-                    alt={name}
-                    onError={() => setFailed(true)}
-                />
-                <svg
-                    className="absolute inset-0 size-full"
-                    viewBox="0 0 1000 1000"
-                    preserveAspectRatio="none"
-                    aria-hidden
+            <div className="relative mx-auto w-fit max-w-full">
+                <button
+                    type="button"
+                    className="relative block max-w-full cursor-zoom-in overflow-hidden rounded-lg border"
+                    onClick={show}
                 >
-                    <Shapes objects={objects} />
-                </svg>
-            </button>
-            {objects.map(
-                (mark, i) =>
-                    mark.comment && (
-                        <button
-                            type="button"
-                            key={mark.id || i}
-                            onClick={() => show(mark.id)}
-                            className="flex items-start gap-2 text-left text-sm hover:underline"
-                        >
-                            <span
-                                className="grid size-5 shrink-0 place-items-center rounded-full text-xs font-medium text-white"
-                                style={{ backgroundColor: mark.color }}
-                            >
-                                {i + 1}
-                            </span>
-                            <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                                {mark.comment}
-                            </span>
-                        </button>
-                    ),
-            )}
+                    <img
+                        className="block h-auto w-auto max-w-full"
+                        loading="lazy"
+                        src={url}
+                        alt={name}
+                        onError={() => setFailed(true)}
+                    />
+                    <svg
+                        className="@container absolute inset-0 size-full"
+                        viewBox="0 0 1000 1000"
+                        preserveAspectRatio="none"
+                        aria-hidden
+                    >
+                        <Shapes objects={objects} />
+                    </svg>
+                </button>
+                <PhotoPins objects={objects} active={active} select={setActive} />
+            </div>
             <Dialog open={open} onOpenChange={setOpen}>
-                {open && <PhotoDialog {...props} initial={active} close={() => setOpen(false)} />}
+                {open && <PhotoDialog {...props} close={() => setOpen(false)} />}
             </Dialog>
         </div>
     )
@@ -155,21 +269,13 @@ function position(event: PointerEvent<SVGSVGElement>): Point {
     return [unit((event.clientX - rect.left) / rect.width), unit((event.clientY - rect.top) / rect.height)]
 }
 
-function PhotoDialog({
-    url,
-    name,
-    objects,
-    change,
-    initial,
-    close,
-    message,
-}: PhotoProps & { initial?: string; close: () => void }) {
+function PhotoDialog({ url, name, objects, change, close, message }: PhotoProps & { close: () => void }) {
     const { t } = useTranslation()
     const [tool, setTool] = useState<keyof typeof tools>("pencil")
     const [color, setColor] = useState(colors[0])
     const [ratio, setRatio] = useState(1)
     const [zoom, setZoom] = useState(1)
-    const [active, setActive] = useState<string | undefined>(initial ?? objects[0]?.id)
+    const [active, setActive] = useState<string | undefined>(change ? objects[0]?.id : undefined)
     const [past, setPast] = useState<Annotation[][]>([])
     const [future, setFuture] = useState<Annotation[][]>([])
     const [stroke, setStroke] = useState<{ start: Point; mark: Annotation }>()
@@ -214,7 +320,14 @@ function PhotoDialog({
         const y = Math.min(point[1], points ? mark.y : start[1])
         const width = Math.max(point[0], points ? mark.x + mark.width : start[0]) - x
         const height = Math.max(point[1], points ? mark.y + mark.height : start[1]) - y
-        const next = { ...mark, x, y, width: Math.min(width, 1 - x), height: Math.min(height, 1 - y), points }
+        const next = {
+            ...mark,
+            x,
+            y,
+            width: Math.min(width, 1 - x),
+            height: Math.min(height, 1 - y),
+            points,
+        }
         if (!end) {
             setStroke({ start, mark: next })
             return
@@ -237,8 +350,12 @@ function PhotoDialog({
         change?.(row)
         setActive(row.at(-1)?.id)
     }
-    function select(id: string) {
-        if (tool === "erase" && change) {
+    function select(id?: string) {
+        if (!change || !id) {
+            setActive(id)
+            return
+        }
+        if (tool === "erase") {
             remove(id)
             return
         }
@@ -339,11 +456,23 @@ function PhotoDialog({
                     </Button>
                 </div>
             </div>
-            <div className="grid min-h-0 gap-4 overflow-auto md:grid-cols-[minmax(0,1fr)_260px]">
-                <div className="min-h-36 max-h-[37dvh] overflow-auto rounded-xl border bg-surface-2 md:max-h-[60dvh]">
+            <div
+                className={cn(
+                    "grid min-h-0 gap-4 overflow-auto",
+                    change && "md:grid-cols-[minmax(0,1fr)_260px]",
+                )}
+            >
+                <div
+                    className={cn(
+                        "min-h-36 max-h-[var(--photo-height)] overflow-auto rounded-xl border bg-surface-2",
+                        change
+                            ? "[--photo-height:37dvh] md:[--photo-height:60dvh]"
+                            : "[--photo-height:65dvh]",
+                    )}
+                >
                     <div className="flex min-h-full items-center">
                         <div
-                            className="relative mx-auto shrink-0 [--photo-height:37dvh] md:[--photo-height:60dvh]"
+                            className="relative mx-auto shrink-0"
                             style={{
                                 width:
                                     "min(" +
@@ -366,7 +495,7 @@ function PhotoDialog({
                                 viewBox="0 0 1000 1000"
                                 preserveAspectRatio="none"
                                 className={cn(
-                                    "absolute inset-0 size-full",
+                                    "@container absolute inset-0 size-full",
                                     change &&
                                         tool !== "erase" &&
                                         tool !== "pan" &&
@@ -394,69 +523,48 @@ function PhotoDialog({
                             >
                                 <Shapes
                                     objects={stroke ? [...objects, stroke.mark] : objects}
-                                    active={stroke?.mark.id ?? active}
                                     select={!change || tool === "erase" ? select : undefined}
                                 />
                             </svg>
-                            {objects.map((mark, i) => (
-                                <button
-                                    type="button"
-                                    key={mark.id || i}
-                                    id={"pin-" + mark.id}
-                                    onClick={() => select(mark.id)}
-                                    aria-label={t("review.mark", { n: i + 1 })}
-                                    className={cn(
-                                        "absolute grid size-6 cursor-pointer place-items-center rounded-full text-xs font-semibold text-white ring-2 ring-white",
-                                        active === mark.id && "outline-2 outline-offset-2 outline-primary",
-                                    )}
-                                    style={{
-                                        backgroundColor: mark.color,
-                                        left: "clamp(0px, calc(" + mark.x * 100 + "% - 12px), 100% - 24px)",
-                                        top: "clamp(0px, calc(" + mark.y * 100 + "% - 12px), 100% - 24px)",
-                                    }}
-                                >
-                                    {i + 1}
-                                </button>
-                            ))}
+                            <PhotoPins objects={objects} active={active} select={select} editing={!!change} />
                         </div>
                     </div>
                 </div>
-                <div className="flex min-h-0 flex-col gap-2 md:max-h-[60dvh] md:overflow-auto">
-                    <h3 className="font-semibold">
-                        {t("review.notes")} · {objects.length}
-                    </h3>
-                    {!objects.length && (
-                        <p className="text-sm text-muted-foreground">
-                            {t(change ? "review.drawHint" : "review.empty")}
-                        </p>
-                    )}
-                    {objects.map((mark, i) => (
-                        <div
-                            id={"annotation-" + mark.id}
-                            key={mark.id || i}
-                            className={cn(
-                                "space-y-2 rounded-xl border p-3",
-                                active === mark.id && "border-primary/60 bg-accent/30",
-                            )}
-                        >
-                            <div className="flex items-center justify-between">
-                                <button
-                                    type="button"
-                                    className="flex cursor-pointer items-center gap-2 font-medium"
-                                    onClick={() => {
-                                        setActive(mark.id)
-                                        document
-                                            .getElementById("pin-" + mark.id)
-                                            ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-                                    }}
-                                >
-                                    <span
-                                        className="size-2.5 rounded-full"
-                                        style={{ backgroundColor: mark.color }}
-                                    />
-                                    {t("review.mark", { n: i + 1 })}
-                                </button>
-                                {change && (
+                {change && (
+                    <div className="flex min-h-0 flex-col gap-2 md:max-h-[60dvh] md:overflow-auto">
+                        <h3 className="font-semibold">
+                            {t("review.notes")} · {objects.length}
+                        </h3>
+                        {!objects.length && (
+                            <p className="text-sm text-muted-foreground">{t("review.drawHint")}</p>
+                        )}
+                        {objects.map((mark, i) => (
+                            <div
+                                id={"annotation-" + mark.id}
+                                key={mark.id || i}
+                                className={cn(
+                                    "space-y-2 rounded-xl border p-3",
+                                    active === mark.id && "border-primary/60 bg-accent/30",
+                                )}
+                            >
+                                <div className="flex items-center justify-between">
+                                    <button
+                                        type="button"
+                                        className="flex cursor-pointer items-center gap-2 font-medium"
+                                        onClick={() => {
+                                            setActive(mark.id)
+                                            document.getElementById("pin-" + mark.id)?.scrollIntoView({
+                                                block: "nearest",
+                                                inline: "nearest",
+                                            })
+                                        }}
+                                    >
+                                        <span
+                                            className="size-2.5 rounded-full"
+                                            style={{ backgroundColor: mark.color }}
+                                        />
+                                        {t("review.mark", { n: i + 1 })}
+                                    </button>
                                     <Button
                                         type="button"
                                         variant="ghost"
@@ -466,9 +574,7 @@ function PhotoDialog({
                                     >
                                         <Trash2 />
                                     </Button>
-                                )}
-                            </div>
-                            {change ? (
+                                </div>
                                 <Textarea
                                     rows={2}
                                     placeholder={t("review.explain")}
@@ -485,12 +591,10 @@ function PhotoDialog({
                                         )
                                     }}
                                 />
-                            ) : (
-                                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{mark.comment}</p>
-                            )}
-                        </div>
-                    ))}
-                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
             </div>
             <div className="flex items-center justify-between gap-3 border-t pt-3">
                 <span className="text-xs text-muted-foreground" role="status">
