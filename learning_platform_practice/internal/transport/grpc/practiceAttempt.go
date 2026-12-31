@@ -355,10 +355,16 @@ func (p *PracticeGRPCServer) practiceAttemptAnswerWithMediaToProto(
 ) (*practiceGRPC.OnePracticeAnswer, error) {
 	var resPracticeAttemptAnswerMedias []*practiceGRPC.OnePracticeAttemptAnswerMedia
 	for _, onePracticeAttemptAnswerMedia := range practiceAttemptAnswer.PracticeAttemptAnswerMedias {
+		annotations, err := utils.RawMessageToStruct(onePracticeAttemptAnswerMedia.Annotations)
+		if err != nil {
+			p.logger.Error("incorrect practice media annotations", zap.Error(err))
+			return nil, status.Error(codes.Internal, "incorrect practice media annotations")
+		}
 		resPracticeAttemptAnswerMedias = append(resPracticeAttemptAnswerMedias, &practiceGRPC.OnePracticeAttemptAnswerMedia{
 			Id:                      onePracticeAttemptAnswerMedia.ID,
 			PracticeAttemptAnswerId: onePracticeAttemptAnswerMedia.PracticeAttemptAnswerID,
 			MediaObjectId:           onePracticeAttemptAnswerMedia.MediaObjectID,
+			Annotations:             annotations,
 		})
 	}
 

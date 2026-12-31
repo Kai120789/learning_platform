@@ -379,7 +379,8 @@ func (pat *PracticeAttemptStorage) GetPracticeAttempt(
 						SELECT jsonb_agg(jsonb_build_object(
 							'id', m.id,
 							'practice_attempt_answer_id', m.practice_attempt_answer_id,
-							'media_object_id', m.media_object_id
+							'media_object_id', m.media_object_id,
+							'annotations', CASE WHEN pa.status = 'RETURNED' OR (ps.show_result AND pa.status = 'CHECKED') THEN m.annotations END
 						) ORDER BY m.id)
 						FROM practice_attempt_answer_medias AS m
 						WHERE m.practice_attempt_answer_id = a.id
@@ -444,6 +445,12 @@ func (pat *PracticeAttemptStorage) GetPendingPracticeAttempts(tutorID int64) ([]
 		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
 		JOIN practices AS p ON p.id = pu.practice_id
 		WHERE p.tutor_id = $1 AND p.deleted_at IS NULL AND pa.status = 'SUBMITTED'
+		  AND NOT EXISTS (
+		      SELECT 1
+		      FROM practice_attempts AS newer
+		      WHERE newer.practice_user_id = pa.practice_user_id
+		        AND newer.attempt_number > pa.attempt_number AND newer.status <> 'IN_PROGRESS'
+		  )
 		ORDER BY pa.submitted_at, pa.id
 	`
 
@@ -567,7 +574,8 @@ func (pat *PracticeAttemptStorage) GetPracticeAttemptByID(
 						SELECT jsonb_agg(jsonb_build_object(
 							'id', m.id,
 							'practice_attempt_answer_id', m.practice_attempt_answer_id,
-							'media_object_id', m.media_object_id
+							'media_object_id', m.media_object_id,
+							'annotations', m.annotations
 						) ORDER BY m.id)
 						FROM practice_attempt_answer_medias AS m
 						WHERE m.practice_attempt_answer_id = a.id

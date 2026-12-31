@@ -176,7 +176,7 @@ func (pat *PracticeAttemptService) GetPracticeAttemptResultByID(
 		return nil, nil, fmt.Errorf("practice attempt result unavailable")
 	}
 
-	practice, err := pat.getPracticeForAttempt(practiceID, tutorID, attempt.QuestionsOrder)
+	practice, err := pat.getPracticeForAttempt(practiceID, tutorID, attempt)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -227,7 +227,7 @@ func (pat *PracticeAttemptService) getPracticeWithAttempt(
 		return nil, nil, fmt.Errorf("no active practice attempt")
 	}
 
-	practice, err := pat.getPracticeForAttempt(practiceID, tutorID, attempt.QuestionsOrder)
+	practice, err := pat.getPracticeForAttempt(practiceID, tutorID, attempt)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -237,7 +237,7 @@ func (pat *PracticeAttemptService) getPracticeWithAttempt(
 
 func (pat *PracticeAttemptService) getPracticeForAttempt(
 	practiceID, tutorID int64,
-	questionsOrder []int64,
+	attempt *dto.PracticeAttempt,
 ) (*dto.Practice, error) {
 	practice, err := pat.practiceBaseService.GetPracticeByID(practiceID, tutorID)
 	if err != nil {
@@ -249,16 +249,17 @@ func (pat *PracticeAttemptService) getPracticeForAttempt(
 		items[item.ID] = item
 	}
 
+	showAnswers := attempt.Status == enum.Checked && practice.PracticeSettings.ShowAnswers
 	studentPractice := *practice
-	studentPractice.PracticeItems = make([]dto.PracticeItem, 0, len(questionsOrder))
-	for index, itemID := range questionsOrder {
+	studentPractice.PracticeItems = make([]dto.PracticeItem, 0, len(attempt.QuestionsOrder))
+	for index, itemID := range attempt.QuestionsOrder {
 		item, ok := items[itemID]
 		if !ok {
 			return nil, fmt.Errorf("practice item not found")
 		}
 
 		item.SerialNumber = int64(index + 1)
-		item.Content, err = studentItemContent(item)
+		item.Content, err = studentItemContent(item, showAnswers)
 		if err != nil {
 			return nil, err
 		}
@@ -269,10 +270,12 @@ func (pat *PracticeAttemptService) getPracticeForAttempt(
 }
 
 // В content преподавателя есть ключи ответов, включая порядок элементов и пары.
-func studentItemContent(item dto.PracticeItem) (json.RawMessage, error) {
+func studentItemContent(item dto.PracticeItem, showAnswers bool) (json.RawMessage, error) {
 	var content struct {
 		Text            string
 		Options         []string
+		Correct         json.RawMessage
+		Answer          json.RawMessage
 		Pairs           [][]string
 		GapAlternatives [][]string
 	}
@@ -284,8 +287,17 @@ func studentItemContent(item dto.PracticeItem) (json.RawMessage, error) {
 	switch item.Type {
 	case enum.SelectOne, enum.SelectMany:
 		res["options"] = content.Options
+		if showAnswers && content.Correct != nil {
+			res["correct"] = content.Correct
+		}
+	case enum.TextInput, enum.NumberInput:
+		if showAnswers && content.Answer != nil {
+			res["answer"] = content.Answer
+		}
 	case enum.Ordering:
-		slices.Sort(content.Options)
+		if !showAnswers {
+			slices.Sort(content.Options)
+		}
 		res["options"] = content.Options
 	case enum.Matching:
 		var left, right []string
@@ -316,6 +328,10 @@ func studentItemContent(item dto.PracticeItem) (json.RawMessage, error) {
 			gapOptions = append(gapOptions, options)
 		}
 		res["gapOptions"] = gapOptions
+	}
+
+	if showAnswers && (item.Type == enum.Matching || item.Type == enum.FillGapsInput || item.Type == enum.FillGapsSelect) {
+		res["pairs"] = content.Pairs
 	}
 
 	return json.Marshal(res)
