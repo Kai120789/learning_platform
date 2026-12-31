@@ -62,8 +62,8 @@ type PracticeService interface {
 	GetPracticeAttempts(tutorID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error)
 	GetPracticeAttemptByID(tutorID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error)
 	ReviewPracticeAnswers(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReviewPracticeAnswers) error
-	CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64) error
-	ReturnPracticeAttempt(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReturnPracticeAttempt) (*practiceDto.PracticeAttempt, error)
+	CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.CompletePracticeReview) error
+	ReturnPracticeAttempt(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReturnPracticeAttempt) error
 	UpdatePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.UpdatePracticeReview) error
 	GetPracticeStatistics() error
 	GetPracticeItemStatistics() error
@@ -1439,7 +1439,14 @@ func (p *PracticeHandler) CompletePracticeReview(w http.ResponseWriter, r *http.
 		return
 	}
 
-	err = p.service.CompletePracticeReview(userID, practiceID, practiceAttemptID)
+	var req practiceDto.CompletePracticeReview
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
+		p.logger.Error("invalid complete practice review dto", zap.Error(err))
+		http.Error(w, "invalid complete practice review dto", http.StatusBadRequest)
+		return
+	}
+
+	err = p.service.CompletePracticeReview(userID, practiceID, practiceAttemptID, req)
 	if err != nil {
 		p.logger.Error("failed to complete practice review", zap.Error(err))
 		http.Error(w, "failed to complete practice review", http.StatusInternalServerError)
@@ -1472,22 +1479,20 @@ func (p *PracticeHandler) ReturnPracticeAttempt(w http.ResponseWriter, r *http.R
 	}
 
 	var req practiceDto.ReturnPracticeAttempt
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
 		p.logger.Error("invalid return practice attempt dto", zap.Error(err))
 		http.Error(w, "invalid return practice attempt dto", http.StatusBadRequest)
 		return
 	}
 
-	res, err := p.service.ReturnPracticeAttempt(userID, practiceID, practiceAttemptID, req)
+	err = p.service.ReturnPracticeAttempt(userID, practiceID, practiceAttemptID, req)
 	if err != nil {
 		p.logger.Error("failed to return practice attempt", zap.Error(err))
 		http.Error(w, "failed to return practice attempt", http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(res)
 }
 
 func (p *PracticeHandler) UpdatePracticeReview(w http.ResponseWriter, r *http.Request) {

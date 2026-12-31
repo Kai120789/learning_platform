@@ -854,16 +854,12 @@ func (p *PracticeClient) ReviewPracticeAnswers(tutorID int64, practiceID int64, 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	var answerReviews []*practiceGRPC.OnePracticeReview
-	for _, one := range req.AnswerReviews {
-		answerReviews = append(answerReviews, &practiceGRPC.OnePracticeReview{
-			PracticeItemId: one.PracticeItemID,
-			Score:          one.Score,
-			ReviewComment:  one.ReviewComment,
-		})
+	answerReviews, err := practiceReviewsToGrpc(req.AnswerReviews)
+	if err != nil {
+		return err
 	}
 
-	_, err := p.client.ReviewPracticeAnswers(ctx, &practiceGRPC.ReviewPracticeAnswersRequest{
+	_, err = p.client.ReviewPracticeAnswers(ctx, &practiceGRPC.ReviewPracticeAnswersRequest{
 		TutorId:           tutorID,
 		PracticeId:        practiceID,
 		PracticeAttemptId: practiceAttemptID,
@@ -876,7 +872,7 @@ func (p *PracticeClient) ReviewPracticeAnswers(tutorID int64, practiceID int64, 
 	return nil
 }
 
-func (p *PracticeClient) CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64) error {
+func (p *PracticeClient) CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.CompletePracticeReview) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -884,6 +880,7 @@ func (p *PracticeClient) CompletePracticeReview(tutorID int64, practiceID int64,
 		TutorId:           tutorID,
 		PracticeId:        practiceID,
 		PracticeAttemptId: practiceAttemptID,
+		Comment:           req.Comment,
 	})
 	if err != nil {
 		return err
@@ -892,41 +889,38 @@ func (p *PracticeClient) CompletePracticeReview(tutorID int64, practiceID int64,
 	return nil
 }
 
-func (p *PracticeClient) ReturnPracticeAttempt(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReturnPracticeAttempt) (*practiceDto.PracticeAttempt, error) {
+func (p *PracticeClient) ReturnPracticeAttempt(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReturnPracticeAttempt) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	res, err := p.client.ReturnPracticeAttempt(ctx, &practiceGRPC.ReturnPracticeAttemptRequest{
+	_, err := p.client.ReturnPracticeAttempt(ctx, &practiceGRPC.ReturnPracticeAttemptRequest{
 		TutorId:           tutorID,
 		PracticeId:        practiceID,
 		PracticeAttemptId: practiceAttemptID,
 		Comment:           req.Comment,
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	return grpcPracticeAttemptToDTO(res.GetAttempt()), nil
+	return nil
 }
 
 func (p *PracticeClient) UpdatePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.UpdatePracticeReview) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	var answerReviews []*practiceGRPC.OnePracticeReview
-	for _, one := range req.AnswerReviews {
-		answerReviews = append(answerReviews, &practiceGRPC.OnePracticeReview{
-			PracticeItemId: one.PracticeItemID,
-			Score:          one.Score,
-			ReviewComment:  one.ReviewComment,
-		})
+	answerReviews, err := practiceReviewsToGrpc(req.AnswerReviews)
+	if err != nil {
+		return err
 	}
 
-	_, err := p.client.UpdatePracticeReview(ctx, &practiceGRPC.UpdatePracticeReviewRequest{
+	_, err = p.client.UpdatePracticeReview(ctx, &practiceGRPC.UpdatePracticeReviewRequest{
 		TutorId:           tutorID,
 		PracticeId:        practiceID,
 		PracticeAttemptId: practiceAttemptID,
 		AnswerReviews:     answerReviews,
+		Comment:           req.Comment,
 	})
 	if err != nil {
 		return err
@@ -1224,10 +1218,16 @@ func grpcPracticeAttemptAnswerMediaToDTO(item *practiceGRPC.OnePracticeAttemptAn
 		return nil
 	}
 
+	var annotations map[string]any
+	if item.GetAnnotations() != nil {
+		annotations = item.GetAnnotations().AsMap()
+	}
+
 	return &practiceDto.PracticeAttemptAnswerMedia{
 		ID:                      item.GetId(),
 		PracticeAttemptAnswerID: item.GetPracticeAttemptAnswerId(),
 		MediaObjectID:           item.GetMediaObjectId(),
+		Annotations:             annotations,
 	}
 }
 
@@ -1291,4 +1291,34 @@ func grpcStudentPracticePreviewToDTO(item *practiceGRPC.StudentPracticePreview) 
 		AttemptDurationMin: item.AttemptDurationMin,
 		ItemsCount:         item.GetItemsCount(),
 	}
+}
+
+func practiceReviewsToGrpc(reviews []practiceDto.PracticeReview) ([]*practiceGRPC.OnePracticeReview, error) {
+	var answerReviews []*practiceGRPC.OnePracticeReview
+	for _, one := range reviews {
+		var mediaReviews []*practiceGRPC.PracticeMediaReview
+		for _, media := range one.MediaReviews {
+			var annotations *structpb.Struct
+			if media.Annotations != nil {
+				value, err := structpb.NewStruct(media.Annotations)
+				if err != nil {
+					return nil, err
+				}
+				annotations = value
+			}
+			mediaReviews = append(mediaReviews, &practiceGRPC.PracticeMediaReview{
+				PracticeAttemptAnswerMediaId: media.PracticeAttemptAnswerMediaID,
+				Annotations:                  annotations,
+			})
+		}
+
+		answerReviews = append(answerReviews, &practiceGRPC.OnePracticeReview{
+			PracticeItemId: one.PracticeItemID,
+			Score:          one.Score,
+			ReviewComment:  one.ReviewComment,
+			MediaReviews:   mediaReviews,
+		})
+	}
+
+	return answerReviews, nil
 }

@@ -59,8 +59,8 @@ type PracticeClient interface {
 	GetPracticeAttempts(tutorID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error)
 	GetPracticeAttemptByID(tutorID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error)
 	ReviewPracticeAnswers(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReviewPracticeAnswers) error
-	CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64) error
-	ReturnPracticeAttempt(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReturnPracticeAttempt) (*practiceDto.PracticeAttempt, error)
+	CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.CompletePracticeReview) error
+	ReturnPracticeAttempt(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReturnPracticeAttempt) error
 	UpdatePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.UpdatePracticeReview) error
 	GetPracticeStatistics() error
 	GetPracticeItemStatistics() error
@@ -512,8 +512,8 @@ func (p *PracticeService) ReviewPracticeAnswers(tutorID int64, practiceID int64,
 	return nil
 }
 
-func (p *PracticeService) CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64) error {
-	err := p.client.CompletePracticeReview(tutorID, practiceID, practiceAttemptID)
+func (p *PracticeService) CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.CompletePracticeReview) error {
+	err := p.client.CompletePracticeReview(tutorID, practiceID, practiceAttemptID, req)
 	if err != nil {
 		return err
 	}
@@ -521,13 +521,13 @@ func (p *PracticeService) CompletePracticeReview(tutorID int64, practiceID int64
 	return nil
 }
 
-func (p *PracticeService) ReturnPracticeAttempt(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReturnPracticeAttempt) (*practiceDto.PracticeAttempt, error) {
-	res, err := p.client.ReturnPracticeAttempt(tutorID, practiceID, practiceAttemptID, req)
+func (p *PracticeService) ReturnPracticeAttempt(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReturnPracticeAttempt) error {
+	err := p.client.ReturnPracticeAttempt(tutorID, practiceID, practiceAttemptID, req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	return res, nil
+	return nil
 }
 
 func (p *PracticeService) UpdatePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.UpdatePracticeReview) error {
