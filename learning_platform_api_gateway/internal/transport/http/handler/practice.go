@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/go-chi/chi/v5"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"learning-platform/api-gateway/internal/dto/enum"
 	"learning-platform/api-gateway/internal/dto/mediaDto"
 	"learning-platform/api-gateway/internal/dto/practiceDto"
 	"net/http"
@@ -72,7 +74,7 @@ type PracticeService interface {
 	GetPracticeItemStatistics() error
 	GetStudentPracticeStatistics() error
 	GetMyPracticeStatistics() error
-	AddMediaToPractice(files []mediaDto.FileDataType) ([]string, error)
+	AddMediaToPractice(ctx context.Context, next mediaDto.NextFile) ([]string, error)
 }
 
 func NewPracticeHandler(service PracticeService, logger *zap.Logger) *PracticeHandler {
@@ -1690,64 +1692,27 @@ func (p *PracticeHandler) AddMediaToPractice(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if err := r.ParseMultipartForm(100 << 20); err != nil {
-		p.logger.Error("failed to parse multipart form", zap.Error(err))
-		http.Error(w, "invalid multipart form", http.StatusBadRequest)
+	role, ok := r.Context().Value("role").(enum.UserRole)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	fileHeaders := r.MultipartForm.File["files"]
-	if len(fileHeaders) == 0 {
-		http.Error(w, "files are required", http.StatusBadRequest)
-		return
+	var fileLimit int64 = answerFileLimit
+	if role == enum.RoleTutor || role == enum.RoleAdmin {
+		fileLimit = practiceItemFileLimit
 	}
 
-	files := make([]mediaDto.FileDataType, 0, len(fileHeaders))
-
-	for _, header := range fileHeaders {
-		file, err := header.Open()
-		if err != nil {
-			p.logger.Error(
-				"failed to open uploaded file",
-				zap.String("fileName", header.Filename),
-				zap.Error(err),
-			)
-			http.Error(w, "failed to open file", http.StatusBadRequest)
-			return
-		}
-
-		data, err := io.ReadAll(file)
-		_ = file.Close()
-
-		if err != nil {
-			p.logger.Error(
-				"failed to read uploaded file",
-				zap.String("fileName", header.Filename),
-				zap.Error(err),
-			)
-			http.Error(w, "failed to read file", http.StatusBadRequest)
-			return
-		}
-
-		contentType := header.Header.Get("Content-Type")
-		if contentType == "" {
-			contentType = http.DetectContentType(data)
-		}
-
-		files = append(files, mediaDto.FileDataType{
-			FileMetadata: mediaDto.FileMetadata{
-				FileName:    header.Filename,
-				ContentType: contentType,
-				Size:        uint64(len(data)),
-			},
-			Data: data,
-		})
-	}
-
-	res, err := p.service.AddMediaToPractice(files)
+	next, err := uploadFiles(w, r, fileLimit)
 	if err != nil {
-		p.logger.Error("failed to add media to practice", zap.Error(err))
-		http.Error(w, "failed to add media to practice", http.StatusInternalServerError)
+		uploadError(w, err)
+		return
+	}
+
+	res, err := p.service.AddMediaToPractice(r.Context(), next)
+	if err != nil {
+		p.logger.Error("failed to upload practice files", zap.Error(err))
+		uploadError(w, err)
 		return
 	}
 

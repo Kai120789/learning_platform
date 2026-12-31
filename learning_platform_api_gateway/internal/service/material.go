@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"learning-platform/api-gateway/internal/dto/enum"
 	"learning-platform/api-gateway/internal/dto/materialDto"
 	"learning-platform/api-gateway/internal/dto/mediaDto"
@@ -30,7 +31,7 @@ type MaterialClient interface {
 
 type MaterialMediaService interface {
 	CreateOne(file mediaDto.FileDataType) (string, error)
-	CreateMany(files []mediaDto.FileDataType) ([]string, error)
+	UploadFiles(ctx context.Context, next mediaDto.NextFile) ([]mediaDto.UploadedFile, error)
 	GetOne(objectID string) (string, error)
 	GetMany(objectIDs []string) ([]string, error)
 	DeleteOne(objectID string) error
@@ -108,15 +109,17 @@ func (m *MaterialService) GetMaterials(
 	return res, nil
 }
 
-func (m *MaterialService) CreateMaterials(tutorID int64, folderID *int64, files []mediaDto.FileDataType) ([]materialDto.Material, error) {
-	objectIDs, err := m.media.CreateMany(files)
+func (m *MaterialService) CreateMaterials(ctx context.Context, tutorID int64, folderID *int64, next mediaDto.NextFile) ([]materialDto.Material, error) {
+	files, err := m.media.UploadFiles(ctx, next)
 	if err != nil {
 		return nil, err
 	}
 
+	objectIDs := make([]string, len(files))
 	materials := make([]materialDto.CreateMaterial, len(files))
 
 	for i, file := range files {
+		objectIDs[i] = file.ObjectID
 		materials[i] = materialDto.CreateMaterial{
 			Title:         file.FileMetadata.FileName,
 			Size:          int64(file.FileMetadata.Size),

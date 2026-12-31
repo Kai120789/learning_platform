@@ -1,12 +1,17 @@
 package service
 
-import "learning-platform/api-gateway/internal/dto/mediaDto"
+import (
+	"context"
+	"io"
+	"learning-platform/api-gateway/internal/dto/mediaDto"
+)
 
 type MediaService struct {
 	client MediaClient
 }
 
 type MediaClient interface {
+	CreateOneStream(ctx context.Context, file *mediaDto.UploadFile) (*mediaDto.UploadedFile, error)
 	CreateOne(file mediaDto.FileDataType) (string, error)
 	CreateMany(files []mediaDto.FileDataType) ([]string, error)
 	GetOne(objectID string) (string, error)
@@ -35,6 +40,37 @@ func (m *MediaService) CreateMany(files []mediaDto.FileDataType) ([]string, erro
 		return nil, err
 	}
 	return res, nil
+}
+
+func (m *MediaService) UploadFiles(ctx context.Context, next mediaDto.NextFile) ([]mediaDto.UploadedFile, error) {
+	var files []mediaDto.UploadedFile
+	var err error
+	for {
+		var file *mediaDto.UploadFile
+		file, err = next()
+		if err == io.EOF {
+			return files, nil
+		}
+		if err != nil {
+			break
+		}
+
+		var uploaded *mediaDto.UploadedFile
+		uploaded, err = m.client.CreateOneStream(ctx, file)
+		if err != nil {
+			break
+		}
+		files = append(files, *uploaded)
+	}
+
+	if len(files) > 0 {
+		ids := make([]string, len(files))
+		for i, uploaded := range files {
+			ids[i] = uploaded.ObjectID
+		}
+		_ = m.client.DeleteMany(ids)
+	}
+	return nil, err
 }
 
 func (m *MediaService) GetOne(objectID string) (string, error) {

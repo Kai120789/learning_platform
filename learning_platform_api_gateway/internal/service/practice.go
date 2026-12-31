@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"learning-platform/api-gateway/internal/dto/groupDto"
 	"learning-platform/api-gateway/internal/dto/mediaDto"
@@ -82,7 +83,7 @@ type PracticeGroupService interface {
 
 type PracticeMediaService interface {
 	CreateOne(file mediaDto.FileDataType) (string, error)
-	CreateMany(files []mediaDto.FileDataType) ([]string, error)
+	UploadFiles(ctx context.Context, next mediaDto.NextFile) ([]mediaDto.UploadedFile, error)
 	GetOne(objectID string) (string, error)
 	GetMany(objectIDs []string) ([]string, error)
 	DeleteOne(objectID string) error
@@ -677,10 +678,15 @@ func (p *PracticeService) GetMyPracticeStatistics() error {
 	return nil
 }
 
-func (p *PracticeService) AddMediaToPractice(files []mediaDto.FileDataType) ([]string, error) {
-	objectIDs, err := p.media.CreateMany(files)
+func (p *PracticeService) AddMediaToPractice(ctx context.Context, next mediaDto.NextFile) ([]string, error) {
+	files, err := p.media.UploadFiles(ctx, next)
 	if err != nil {
 		return nil, err
+	}
+
+	objectIDs := make([]string, len(files))
+	for i, file := range files {
+		objectIDs[i] = file.ObjectID
 	}
 
 	return objectIDs, nil

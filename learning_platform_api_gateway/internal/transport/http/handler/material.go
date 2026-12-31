@@ -1,10 +1,10 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
-	"io"
 	"learning-platform/api-gateway/internal/dto/enum"
 	"learning-platform/api-gateway/internal/dto/materialDto"
 	"learning-platform/api-gateway/internal/dto/mediaDto"
@@ -24,7 +24,7 @@ type MaterialService interface {
 	DeleteOneFolder(folderID int64) error
 	DeleteFolders(folderIDs []int64) error
 	GetMaterials(userID int64, folderID *int64, role enum.UserRole) (*materialDto.FoldersAndMaterials, error)
-	CreateMaterials(tutorID int64, folderID *int64, files []mediaDto.FileDataType) ([]materialDto.Material, error)
+	CreateMaterials(ctx context.Context, tutorID int64, folderID *int64, next mediaDto.NextFile) ([]materialDto.Material, error)
 	MoveMaterials(materialIDs []int64, folderID *int64) error
 	RenameMaterial(materialID int64, newTitle string) error
 	DeleteOneMaterial(materialID int64) error
@@ -214,64 +214,16 @@ func (m *MaterialHandler) CreateMaterials(w http.ResponseWriter, r *http.Request
 		folderIDPtr = &fid
 	}
 
-	if err := r.ParseMultipartForm(100 << 20); err != nil {
-		m.logger.Error("failed to parse multipart form", zap.Error(err))
-		http.Error(w, "invalid multipart form", http.StatusBadRequest)
-		return
-	}
-
-	fileHeaders := r.MultipartForm.File["files"]
-	if len(fileHeaders) == 0 {
-		http.Error(w, "files are required", http.StatusBadRequest)
-		return
-	}
-
-	files := make([]mediaDto.FileDataType, 0, len(fileHeaders))
-
-	for _, header := range fileHeaders {
-		file, err := header.Open()
-		if err != nil {
-			m.logger.Error(
-				"failed to open uploaded file",
-				zap.String("fileName", header.Filename),
-				zap.Error(err),
-			)
-			http.Error(w, "failed to open file", http.StatusBadRequest)
-			return
-		}
-
-		data, err := io.ReadAll(file)
-		_ = file.Close()
-
-		if err != nil {
-			m.logger.Error(
-				"failed to read uploaded file",
-				zap.String("fileName", header.Filename),
-				zap.Error(err),
-			)
-			http.Error(w, "failed to read file", http.StatusBadRequest)
-			return
-		}
-
-		contentType := header.Header.Get("Content-Type")
-		if contentType == "" {
-			contentType = http.DetectContentType(data)
-		}
-
-		files = append(files, mediaDto.FileDataType{
-			FileMetadata: mediaDto.FileMetadata{
-				FileName:    header.Filename,
-				ContentType: contentType,
-				Size:        uint64(len(data)),
-			},
-			Data: data,
-		})
-	}
-
-	res, err := m.service.CreateMaterials(userID, folderIDPtr, files)
+	next, err := uploadFiles(w, r, materialFileLimit)
 	if err != nil {
-		m.logger.Error("failed to create materials", zap.Error(err))
-		http.Error(w, "failed to create materials", http.StatusInternalServerError)
+		uploadError(w, err)
+		return
+	}
+
+	res, err := m.service.CreateMaterials(r.Context(), userID, folderIDPtr, next)
+	if err != nil {
+		m.logger.Error("failed to upload material files", zap.Error(err))
+		uploadError(w, err)
 		return
 	}
 
