@@ -111,11 +111,14 @@ export default function FormulaDialog({ code, save, close, restoreFocus }: Props
             const input = new MathfieldElement({
                 mathVirtualKeyboardPolicy: "manual",
                 popoverPolicy: "off",
+                placeholderSymbol: "◻",
             })
             input.setAttribute("aria-label", label)
             input.setAttribute("inputmode", "none")
-            input.className =
-                "block w-full min-w-0 border-0 bg-transparent text-[26px] text-foreground outline-none sm:text-3xl"
+            input.className = cn(
+                "my-auto block w-full min-w-0 shrink-0 border-0 bg-transparent text-[24px] text-foreground outline-none sm:text-[28px]",
+                "data-[cell]:[--selection-background-color:transparent] data-[cell]:[--selection-color:var(--accent-foreground)]",
+            )
             host.append(input)
             input.menuItems = []
             input.smartFence = false
@@ -123,6 +126,13 @@ export default function FormulaDialog({ code, save, close, restoreFocus }: Props
             const n = code.startsWith("$$") ? 2 : 1
             input.value = code.slice(n, -n)
             input.addEventListener("input", () => setError(""))
+            // A nested placeholder's selection rectangle can drift away from its glyph.
+            input.addEventListener("selection-change", () => {
+                input.toggleAttribute(
+                    "data-cell",
+                    !input.selectionIsCollapsed && input.getValue(input.selection) === "\\placeholder{}",
+                )
+            })
             input.addEventListener(
                 "keydown",
                 (event) => {
@@ -205,7 +215,12 @@ export default function FormulaDialog({ code, save, close, restoreFocus }: Props
                 <div className="min-w-0 rounded-xl border border-input focus-within:border-primary/60">
                     <div
                         ref={mount}
-                        className="flex max-h-[25dvh] min-h-16 overflow-y-auto items-center px-2 py-2 sm:min-h-24 sm:py-3 [--caret-color:var(--primary)] [--contains-highlight-background-color:var(--accent)] [--selection-background-color:var(--primary)] [--selection-color:var(--primary-foreground)] [--placeholder-color:var(--primary)] [&_math-field::part(virtual-keyboard-toggle)]:hidden [&_math-field::part(menu-toggle)]:hidden"
+                        className={cn(
+                            "flex h-24 max-h-[25dvh] min-h-16 flex-col overflow-y-auto px-2 py-1 sm:h-28",
+                            "[--caret-color:var(--primary)] [--contains-highlight-background-color:transparent]",
+                            "[--selection-background-color:color-mix(in_srgb,var(--primary)_15%,transparent)] [--selection-color:var(--foreground)]",
+                            "[&_math-field::part(virtual-keyboard-toggle)]:hidden [&_math-field::part(menu-toggle)]:hidden",
+                        )}
                     />
                     <div
                         className="flex items-center justify-between gap-1 border-t px-1.5 py-1"

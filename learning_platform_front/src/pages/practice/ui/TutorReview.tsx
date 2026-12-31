@@ -413,7 +413,8 @@ function ScoreInput({
     const [open, setOpen] = useState(false)
     const [empty, setEmpty] = useState(false)
     const label = t("review.gradeLabel", { n: number })
-    const value = empty ? null : score
+    // Opening the picker must not mark an ungraded answer as reviewed.
+    const value = empty ? null : (score ?? 0)
     const caption =
         score == null
             ? t("review.setScore")
@@ -483,10 +484,9 @@ function ScoreInput({
                             aria-valuenow={value ?? undefined}
                             inputMode="numeric"
                             autoComplete="off"
-                            className="min-w-[2ch] bg-transparent text-center text-base font-semibold text-foreground outline-none placeholder:text-muted-foreground"
+                            className="min-w-[2ch] bg-transparent text-center text-base font-semibold text-foreground outline-none"
                             style={{ width: String(value ?? "").length + "ch" }}
                             value={value ?? ""}
-                            placeholder="–"
                             onFocus={(e) => e.currentTarget.select()}
                             onBlur={() => setEmpty(false)}
                             onChange={(e) => {
@@ -497,6 +497,7 @@ function ScoreInput({
                             onKeyDown={(e) => {
                                 if (e.key === "Enter") {
                                     e.preventDefault()
+                                    if (value != null) set(value)
                                     setOpen(false)
                                 }
                                 if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return

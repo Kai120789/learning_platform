@@ -28,7 +28,7 @@ class FormulaWidget extends WidgetType {
         button.type = "button"
         button.title = this.label
         button.className =
-            "mx-0.5 inline-block max-w-full cursor-pointer overflow-x-auto rounded-md border border-primary/20 bg-accent px-2 py-1 align-middle text-accent-foreground hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+            "inline-block max-w-full cursor-pointer overflow-x-auto rounded align-middle leading-normal hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
         const html = renderFormula(this.target.code)
         if (html) button.innerHTML = html
         else button.textContent = this.label

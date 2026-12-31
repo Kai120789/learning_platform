@@ -81,7 +81,7 @@ function GapText({
                                         {key &&
                                             answer?.gaps?.[i]?.trim() &&
                                             key.trim() !== answer.gaps[i].trim() && (
-                                                <del className="min-w-0 rounded-md bg-muted px-2 py-1 text-muted-foreground">
+                                                <del className="min-w-0 rounded-md bg-[var(--status-danger-bg)] px-2 py-1 text-[var(--status-danger-fg)] underline decoration-destructive decoration-1 underline-offset-[-0.5ex] [text-decoration-skip-ink:none]">
                                                     {answer.gaps[i]}
                                                 </del>
                                             )}
@@ -89,7 +89,7 @@ function GapText({
                                             className={cn(
                                                 "min-w-0 rounded-md px-2 py-1",
                                                 key
-                                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                                    ? "bg-[var(--status-ok-bg)] font-semibold text-[var(--status-ok-fg)] inset-ring inset-ring-success/25"
                                                     : "bg-accent text-accent-foreground",
                                             )}
                                         >
@@ -280,7 +280,12 @@ function AnswerComparison({
                                 <X className="size-3.5 shrink-0" aria-label={t("review.mismatch")} />
                             )}
                         </div>
-                        <span className="min-w-0 px-2 py-2.5 sm:px-3">
+                        <span
+                            className={cn(
+                                "min-w-0 px-2 py-2.5 sm:px-3",
+                                expected && "font-semibold text-[var(--status-ok-fg)]",
+                            )}
+                        >
                             <MathText text={expected || "—"} />
                         </span>
                     </div>
@@ -422,7 +427,7 @@ export function QuestionView({
                                         </span>
                                     )}
                                     {expected ? (
-                                        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-emerald-700 dark:text-emerald-400">
+                                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[var(--status-ok-bg)] p-1 text-[13px] font-semibold text-[var(--status-ok-fg)] inset-ring inset-ring-success/25 sm:px-2">
                                             <span className="max-sm:sr-only">{t("practice.correct")}</span>
                                             <CheckCircle2 className="size-4" />
                                         </span>
