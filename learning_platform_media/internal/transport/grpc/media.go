@@ -6,7 +6,9 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"io"
 	"learning-platform/media/internal/dto"
+	"time"
 )
 
 type MediaGRPCServer struct {
@@ -18,7 +20,7 @@ type MediaGRPCServer struct {
 type Service interface {
 	CreateOne(ctx context.Context, file dto.FileDataType) (string, error)
 	CreateMany(ctx context.Context, files []dto.FileDataType) ([]string, error)
-	//CreateOneStream(ctx context.Context) (string, error)
+	CreateOneStream(ctx context.Context, data io.Reader, contentType string) (string, error)
 	GetOne(ctx context.Context, objectID string) (string, error)
 	GetMany(ctx context.Context, objectIDs []string) ([]string, error)
 	DeleteOne(ctx context.Context, objectID string) error
@@ -83,6 +85,40 @@ func (m *MediaGRPCServer) CreateMany(
 	return &mediaGRPC.CreateManyResponse{
 		ObjectIds: res,
 	}, nil
+}
+
+func (m *MediaGRPCServer) CreateOneStream(stream mediaGRPC.Media_CreateOneStreamServer) error {
+	first, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	metadata := first.GetMetadata()
+	if metadata == nil {
+		return status.Error(codes.InvalidArgument, "missing file metadata")
+	}
+	if metadata.Size > maxUploadSize {
+		return status.Error(codes.ResourceExhausted, "file too large")
+	}
+
+	reader := &uploadReader{stream: stream, size: metadata.Size}
+	objectID, err := m.service.CreateOneStream(stream.Context(), reader, metadata.ContentType)
+	if err != nil {
+		if code := status.Code(err); code == codes.ResourceExhausted || code == codes.InvalidArgument {
+			return status.Error(code, "invalid file stream")
+		}
+		m.logger.Error("failed to upload file stream", zap.Error(err))
+		return status.Error(codes.Internal, "failed to upload file")
+	}
+
+	err = stream.SendAndClose(&mediaGRPC.CreateOneStreamResponse{ObjectId: objectID})
+	if err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = m.service.DeleteOne(ctx, objectID)
+		return err
+	}
+
+	return nil
 }
 
 func (m *MediaGRPCServer) GetOne(

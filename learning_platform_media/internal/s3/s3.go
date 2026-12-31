@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"io"
 	"learning-platform/media/internal/dto"
 	"sync"
 	"time"
@@ -111,6 +112,25 @@ func (m *Minio) CreateMany(ctx context.Context, files []dto.FileDataType) ([]str
 	}
 
 	return resObjectIDs, nil
+}
+
+func (m *Minio) CreateOneStream(ctx context.Context, data io.Reader, contentType string) (string, error) {
+	objectID := uuid.New().String()
+	_, err := m.client.PutObject(ctx, m.bucket, objectID, data, -1, minio.PutObjectOptions{
+		ContentType: contentType,
+		PartSize:    8 << 20,
+	})
+	if err != nil {
+		// The SDK's automatic abort uses the request context, which may already be canceled.
+		if ctx.Err() != nil {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			_ = m.client.RemoveIncompleteUpload(cleanup, m.bucket, objectID)
+		}
+		return "", fmt.Errorf("stream object: %w", err)
+	}
+
+	return objectID, nil
 }
 
 func (m *Minio) GetOne(ctx context.Context, objectID string) (string, error) {

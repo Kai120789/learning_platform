@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"io"
 	"learning-platform/media/internal/dto"
 )
 
@@ -10,6 +11,7 @@ type Service struct {
 }
 
 type MinioClient interface {
+	CreateOneStream(ctx context.Context, data io.Reader, contentType string) (string, error)
 	CreateOne(ctx context.Context, file dto.FileDataType) (string, error)
 	CreateMany(ctx context.Context, files []dto.FileDataType) ([]string, error)
 	GetOne(ctx context.Context, objectID string) (string, error)
@@ -40,6 +42,15 @@ func (s *Service) CreateMany(ctx context.Context, files []dto.FileDataType) ([]s
 	}
 
 	return res, nil
+}
+
+func (s *Service) CreateOneStream(ctx context.Context, data io.Reader, contentType string) (string, error) {
+	objectID, err := s.minio.CreateOneStream(ctx, data, contentType)
+	if err != nil {
+		return "", err
+	}
+
+	return objectID, nil
 }
 
 func (s *Service) GetOne(ctx context.Context, objectID string) (string, error) {
