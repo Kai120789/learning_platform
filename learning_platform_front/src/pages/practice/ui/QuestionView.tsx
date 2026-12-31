@@ -169,7 +169,9 @@ function Order({
                     data-reorder-row
                     className={cn(
                         "flex items-center rounded-lg border",
-                        preview ? "gap-1 pr-1.5" : "gap-3 px-3 py-2",
+                        preview
+                            ? "gap-1 pr-1.5 hover:bg-accent/60 has-data-dragging:border-primary/60 has-data-dragging:bg-accent has-data-dragging:text-accent-foreground has-data-dragging:inset-ring has-data-dragging:inset-ring-primary/60"
+                            : "gap-3 px-3 py-2",
                     )}
                     key={i}
                 >
@@ -180,7 +182,7 @@ function Order({
                             label={t("practice.dragEntry", { number: i + 1 }) + " · " + value}
                             hint={t("practice.dragEntryHint")}
                             onMove={(to) => move(i, to)}
-                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 self-stretch rounded-lg px-2 py-2 text-left hover:bg-accent/60"
+                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 self-stretch rounded-lg px-2 py-2 text-left"
                         >
                             <GripVertical className="size-4 shrink-0 opacity-60" />
                             <span className="num opacity-75">{i + 1}.</span>

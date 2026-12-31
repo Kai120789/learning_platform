@@ -193,13 +193,11 @@ export function ReorderHandle({
             )}
             <button
                 type="button"
+                data-dragging={drag ? "" : undefined}
                 className={cn(
                     "select-none outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
                     cardHint ? "cursor-pointer" : "touch-none cursor-grab active:cursor-grabbing",
                     className,
-                    !cardHint &&
-                        drag &&
-                            "bg-accent text-accent-foreground ring-2 ring-primary/60 hover:bg-accent hover:ring-2 hover:ring-primary/60",
                 )}
                 title={hint}
                 aria-label={label}

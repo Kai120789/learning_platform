@@ -71,7 +71,7 @@ export function AnswerFields({
                             label={t("practice.dragEntry", { number: i + 1 })}
                             hint={t("practice.dragEntryHint")}
                             onMove={(to) => setOptions(moveEntry(options, i, to))}
-                            className="num absolute left-1 top-1/2 flex h-8 w-11 -translate-y-1/2 items-center justify-center gap-1 rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                            className="num absolute left-1 top-1/2 flex h-8 w-11 -translate-y-1/2 items-center justify-center gap-1 rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground data-dragging:bg-accent data-dragging:text-accent-foreground data-dragging:ring-2 data-dragging:ring-primary/60"
                         >
                             <GripVertical className="size-4 shrink-0" />
                             {i + 1}.
