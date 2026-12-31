@@ -2,6 +2,7 @@ package practiceDto
 
 import (
 	"learning-platform/api-gateway/internal/dto/enum"
+	"learning-platform/api-gateway/internal/dto/userDto"
 	"time"
 )
 
@@ -20,4 +21,5 @@ type PracticeAttempt struct {
 	Comment        *string                    `json:"comment"`
 	AttemptNumber  int64                      `json:"attempt_number"`
 	StudentID      *int64                     `json:"student_id"`
+	Student        *userDto.UserShortInfo     `json:"student,omitempty"`
 }

@@ -7,6 +7,7 @@ import (
 	"learning-platform/api-gateway/internal/dto/tutorDto"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 type TutorHandler struct {
@@ -163,8 +164,8 @@ func (t *TutorHandler) GetTutorStudents(w http.ResponseWriter, r *http.Request) 
 	limitStr := r.URL.Query().Get("limit")
 	interactedWithinDaysStr := r.URL.Query().Get("interacted_within_days")
 
-	page, err := strconv.Atoi(pageStr)
-	if err != nil {
+	page, err := strconv.ParseInt(pageStr, 10, 32)
+	if err != nil || page < 1 {
 		t.logger.Error(
 			"invalid param page",
 			zap.Error(err),
@@ -173,8 +174,8 @@ func (t *TutorHandler) GetTutorStudents(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	limit, err := strconv.Atoi(limitStr)
-	if err != nil {
+	limit, err := strconv.ParseInt(limitStr, 10, 32)
+	if err != nil || limit < 1 || limit > 100 {
 		t.logger.Error(
 			"invalid param limit",
 			zap.Error(err),
@@ -199,10 +200,22 @@ func (t *TutorHandler) GetTutorStudents(w http.ResponseWriter, r *http.Request) 
 		interactedWithinDaysOpt = &IWD64
 	}
 
+	var practiceID *int64
+	if r.URL.Query().Has("practice_id") {
+		id, err := strconv.ParseInt(r.URL.Query().Get("practice_id"), 10, 64)
+		if err != nil || id < 1 {
+			http.Error(w, "invalid param practice id", http.StatusBadRequest)
+			return
+		}
+		practiceID = &id
+	}
+
 	students, count, err := t.service.GetTutorStudents(tutorDto.GetTutorStudents{
+		Search:               strings.TrimSpace(r.URL.Query().Get("search")),
+		PracticeID:           practiceID,
 		TutorID:              userID,
-		Page:                 int64(page),
-		Limit:                int64(limit),
+		Page:                 page,
+		Limit:                limit,
 		InteractedWithinDays: interactedWithinDaysOpt,
 	})
 	if err != nil {

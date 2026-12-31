@@ -255,7 +255,7 @@ func (u *UserClient) GetUsersShortInfo(userIDs []int64) ([]userDto.UserShortInfo
 		return nil, err
 	}
 
-	var resUsers []userDto.UserShortInfo
+	resUsers := make([]userDto.UserShortInfo, 0, len(res.GetUsers()))
 	for _, oneUser := range res.GetUsers() {
 		resUsers = append(resUsers, userDto.UserShortInfo{
 			ID:         oneUser.GetId(),
@@ -283,7 +283,7 @@ func (u *UserClient) GetUsersWithPagination(request userDto.GetWithPagination) (
 		return nil, err
 	}
 
-	var resUsers []userDto.UserShortInfo
+	resUsers := make([]userDto.UserShortInfo, 0, len(res.GetUsers()))
 	for _, oneUser := range res.GetUsers() {
 		resUsers = append(resUsers, userDto.UserShortInfo{
 			ID:         oneUser.GetId(),
@@ -298,6 +298,17 @@ func (u *UserClient) GetUsersWithPagination(request userDto.GetWithPagination) (
 		Users: resUsers,
 		Count: res.GetCount(),
 	}, nil
+}
+
+func (u *UserClient) SearchStudentIDs(search string) ([]int64, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	res, err := u.client.SearchStudentIds(ctx, &userGRPC.SearchStudentIdsRequest{Search: search})
+	if err != nil {
+		return nil, err
+	}
+	return res.GetStudentIds(), nil
 }
 
 func protoToEnumRole(role userGRPC.UserRole) enum.UserRole {

@@ -41,6 +41,7 @@ func (p *PracticeClient) CreatePractice(tutorID int64, req practiceDto.CreatePra
 	res, err := p.client.CreatePractice(ctx, &practiceGRPC.CreatePracticeRequest{
 		Title:              req.Title,
 		Description:        req.Description,
+		SubjectId:          req.SubjectID,
 		TutorId:            tutorID,
 		MaxAttempts:        req.MaxAttempts,
 		AttemptDurationMin: req.AttemptDurationMin,
@@ -70,42 +71,51 @@ func (p *PracticeClient) GetPracticeByID(tutorID int64, practiceID int64) (*prac
 	return grpcPracticeToDTO(res.GetPractice()), nil
 }
 
-func (p *PracticeClient) GetPracticesByTutorID(tutorID int64) ([]practiceDto.Practice, error) {
+func (p *PracticeClient) GetPracticesByTutorID(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.Practice, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	res, err := p.client.GetPracticesByTutorId(ctx, &practiceGRPC.GetPracticesByTutorIdRequest{
-		TutorId: tutorID,
+		Search:    params.Search,
+		Page:      params.Page,
+		Limit:     params.Limit,
+		SubjectId: params.SubjectID,
+		TutorId:   tutorID,
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var practices []practiceDto.Practice
+	practices := make([]practiceDto.Practice, 0, len(res.GetPractices()))
 	for _, one := range res.GetPractices() {
 		practices = append(practices, *grpcPracticeToDTO(one))
 	}
 
-	return practices, nil
+	return practices, res.GetCount(), nil
 }
 
-func (p *PracticeClient) GetPracticesByStudentID(studentID int64) ([]practiceDto.StudentPracticePreview, error) {
+func (p *PracticeClient) GetPracticesByStudentID(studentID int64, params practiceDto.GetWithPagination) ([]practiceDto.StudentPracticePreview, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	res, err := p.client.GetPracticesByStudentId(ctx, &practiceGRPC.GetPracticesByStudentIdRequest{
+		Search:    params.Search,
+		Page:      params.Page,
+		Limit:     params.Limit,
+		SubjectId: params.SubjectID,
+		Status:    params.Status,
 		StudentId: studentID,
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var practices []practiceDto.StudentPracticePreview
+	practices := make([]practiceDto.StudentPracticePreview, 0, len(res.GetPractices()))
 	for _, one := range res.GetPractices() {
 		practices = append(practices, *grpcStudentPracticePreviewToDTO(one))
 	}
 
-	return practices, nil
+	return practices, res.GetCount(), nil
 }
 
 func (p *PracticeClient) UpdatePractice(tutorID int64, practiceID int64, req practiceDto.UpdatePractice) error {
@@ -113,10 +123,13 @@ func (p *PracticeClient) UpdatePractice(tutorID int64, practiceID int64, req pra
 	defer cancel()
 
 	_, err := p.client.UpdatePractice(ctx, &practiceGRPC.UpdatePracticeRequest{
-		PracticeId:  practiceID,
-		TutorId:     tutorID,
-		Title:       req.Title,
-		Description: req.Description,
+		PracticeId:       practiceID,
+		TutorId:          tutorID,
+		Title:            req.Title,
+		Description:      req.Description,
+		SubjectId:        req.SubjectID,
+		ClearSubject:     req.ClearSubject,
+		ClearDescription: req.ClearDescription,
 	})
 	if err != nil {
 		return err
@@ -333,6 +346,7 @@ func (p *PracticeClient) CreatePracticeTemplate(tutorID int64, req practiceDto.C
 	res, err := p.client.CreatePracticeTemplate(ctx, &practiceGRPC.CreatePracticeTemplateRequest{
 		Title:       req.Title,
 		Description: req.Description,
+		SubjectId:   req.SubjectID,
 		TutorId:     tutorID,
 	})
 	if err != nil {
@@ -357,23 +371,27 @@ func (p *PracticeClient) GetPracticeTemplateByID(tutorID int64, practiceTemplate
 	return grpcPracticeTemplateToDTO(res.GetPracticeTemplate()), nil
 }
 
-func (p *PracticeClient) GetPracticeTemplates(tutorID int64) ([]practiceDto.PracticeTemplate, error) {
+func (p *PracticeClient) GetPracticeTemplates(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeTemplate, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	res, err := p.client.GetPracticeTemplates(ctx, &practiceGRPC.GetPracticeTemplatesRequest{
-		TutorId: tutorID,
+		Search:    params.Search,
+		Page:      params.Page,
+		Limit:     params.Limit,
+		SubjectId: params.SubjectID,
+		TutorId:   tutorID,
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var practice_templates []practiceDto.PracticeTemplate
+	practiceTemplates := make([]practiceDto.PracticeTemplate, 0, len(res.GetPracticeTemplates()))
 	for _, one := range res.GetPracticeTemplates() {
-		practice_templates = append(practice_templates, *grpcPracticeTemplateToDTO(one))
+		practiceTemplates = append(practiceTemplates, *grpcPracticeTemplateToDTO(one))
 	}
 
-	return practice_templates, nil
+	return practiceTemplates, res.GetCount(), nil
 }
 
 func (p *PracticeClient) UpdatePracticeTemplate(tutorID int64, practiceTemplateID int64, req practiceDto.UpdatePracticeTemplate) error {
@@ -385,6 +403,9 @@ func (p *PracticeClient) UpdatePracticeTemplate(tutorID int64, practiceTemplateI
 		TutorId:            tutorID,
 		Title:              req.Title,
 		Description:        req.Description,
+		SubjectId:          req.SubjectID,
+		ClearSubject:       req.ClearSubject,
+		ClearDescription:   req.ClearDescription,
 	})
 	if err != nil {
 		return err
@@ -591,24 +612,28 @@ func (p *PracticeClient) GrantPracticeAccess(tutorID int64, practiceID int64, st
 	return nil
 }
 
-func (p *PracticeClient) GetPracticeStudents(tutorID int64, practiceID int64) ([]practiceDto.PracticeStudent, error) {
+func (p *PracticeClient) GetPracticeStudents(tutorID int64, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeStudent, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	res, err := p.client.GetPracticeStudents(ctx, &practiceGRPC.GetPracticeStudentsRequest{
+		Search:     params.Search,
+		Page:       params.Page,
+		Limit:      params.Limit,
+		StudentIds: params.StudentIDs,
 		PracticeId: practiceID,
 		TutorId:    tutorID,
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var students []practiceDto.PracticeStudent
+	students := make([]practiceDto.PracticeStudent, 0, len(res.GetStudents()))
 	for _, one := range res.GetStudents() {
 		students = append(students, *grpcPracticeStudentToDTO(one))
 	}
 
-	return students, nil
+	return students, res.GetCount(), nil
 }
 
 func (p *PracticeClient) RevokePracticeAccess(tutorID int64, practiceID int64, req practiceDto.RevokePracticeAccess) error {
@@ -795,43 +820,53 @@ func (p *PracticeClient) GetPracticeAttemptResultByID(
 	}, nil
 }
 
-func (p *PracticeClient) GetPendingPracticeAttempts(tutorID int64) ([]practiceDto.PendingPracticeAttempt, error) {
+func (p *PracticeClient) GetPendingPracticeAttempts(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.PendingPracticeAttempt, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	res, err := p.client.GetPendingPracticeAttempts(ctx, &practiceGRPC.GetPendingPracticeAttemptsRequest{
-		TutorId: tutorID,
+		Search:          params.Search,
+		Page:            params.Page,
+		Limit:           params.Limit,
+		StudentIds:      params.StudentIDs,
+		GroupStudentIds: params.GroupStudentIDs,
+		TutorId:         tutorID,
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var attempts []practiceDto.PendingPracticeAttempt
+	attempts := make([]practiceDto.PendingPracticeAttempt, 0, len(res.GetAttempts()))
 	for _, one := range res.GetAttempts() {
 		attempts = append(attempts, *grpcPendingPracticeAttemptToDTO(one))
 	}
 
-	return attempts, nil
+	return attempts, res.GetCount(), nil
 }
 
-func (p *PracticeClient) GetPracticeAttempts(tutorID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error) {
+func (p *PracticeClient) GetPracticeAttempts(tutorID int64, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeAttempt, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	res, err := p.client.GetPracticeAttempts(ctx, &practiceGRPC.GetPracticeAttemptsRequest{
+		Search:     params.Search,
+		Page:       params.Page,
+		Limit:      params.Limit,
+		StudentIds: params.StudentIDs,
+		Status:     practiceGRPC.PracticeAttemptStatus(practiceGRPC.PracticeAttemptStatus_value[params.Status]),
 		TutorId:    tutorID,
 		PracticeId: practiceID,
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var attempts []practiceDto.PracticeAttempt
+	attempts := make([]practiceDto.PracticeAttempt, 0, len(res.GetAttempts()))
 	for _, one := range res.GetAttempts() {
 		attempts = append(attempts, *grpcPracticeAttemptToDTO(one))
 	}
 
-	return attempts, nil
+	return attempts, res.GetCount(), nil
 }
 
 func (p *PracticeClient) GetPracticeAttemptByID(tutorID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error) {
@@ -1008,8 +1043,10 @@ func grpcPracticeToDTO(item *practiceGRPC.OnePractice) *practiceDto.Practice {
 		ID:                 item.GetId(),
 		Title:              item.GetTitle(),
 		Description:        item.Description,
+		SubjectID:          item.SubjectId,
 		TutorID:            item.GetTutorId(),
 		PracticeTemplateID: item.PracticeTemplateId,
+		HasAttempts:        item.GetHasAttempts(),
 		PracticeSettings:   practiceSettings,
 		PracticeItems:      practiceItems,
 		StartTime:          startTime,
@@ -1080,6 +1117,7 @@ func grpcPracticeTemplateToDTO(item *practiceGRPC.OnePracticeTemplate) *practice
 		ID:                    item.GetId(),
 		Title:                 item.GetTitle(),
 		Description:           item.Description,
+		SubjectID:             item.SubjectId,
 		TutorID:               item.GetTutorId(),
 		PracticeTemplateItems: practiceTemplateItems,
 	}
@@ -1246,6 +1284,7 @@ func grpcPendingPracticeAttemptToDTO(item *practiceGRPC.PendingPracticeAttempt) 
 		PracticeAttemptID: item.GetPracticeAttemptId(),
 		PracticeID:        item.GetPracticeId(),
 		PracticeTitle:     item.GetPracticeTitle(),
+		SubjectID:         item.SubjectId,
 		StudentID:         item.GetStudentId(),
 		AttemptNumber:     item.GetAttemptNumber(),
 		SubmittedAt:       submittedAt,
@@ -1279,6 +1318,7 @@ func grpcStudentPracticePreviewToDTO(item *practiceGRPC.StudentPracticePreview) 
 		PracticeID:         item.GetPracticeId(),
 		Title:              item.GetTitle(),
 		Description:        item.Description,
+		SubjectID:          item.SubjectId,
 		TutorID:            item.GetTutorId(),
 		MaxAttempts:        item.MaxAttempts,
 		AdditionalAttempts: item.GetAdditionalAttempts(),

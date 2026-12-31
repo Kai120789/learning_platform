@@ -82,6 +82,8 @@ func (t *TutorClient) GetTutorStudents(getTutorStudents tutorDto.GetTutorStudent
 
 	studentsWithCount, err := t.client.GetTutorStudents(ctx, &tutorGRPC.GetTutorStudentsRequest{
 		TutorId:              getTutorStudents.TutorID,
+		Search:               getTutorStudents.Search,
+		StudentIds:           getTutorStudents.StudentIDs,
 		InteractedWithinDays: getTutorStudents.InteractedWithinDays,
 		Page:                 getTutorStudents.Page,
 		Limit:                getTutorStudents.Limit,

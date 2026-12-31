@@ -2,9 +2,12 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 	"io"
+	"slices"
+	"strings"
 
 	"learning-platform/api-gateway/internal/dto/mediaDto"
 	"learning-platform/api-gateway/internal/dto/practiceDto"
@@ -20,8 +23,8 @@ type PracticeHandler struct {
 type PracticeService interface {
 	CreatePractice(tutorID int64, req practiceDto.CreatePractice) (*practiceDto.Practice, error)
 	GetPracticeByID(tutorID int64, practiceID int64) (*practiceDto.Practice, error)
-	GetPracticesByTutorID(tutorID int64) ([]practiceDto.Practice, error)
-	GetPracticesByStudentID(studentID int64) ([]practiceDto.StudentPracticePreview, error)
+	GetPracticesByTutorID(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.Practice, int64, error)
+	GetPracticesByStudentID(studentID int64, params practiceDto.GetWithPagination) ([]practiceDto.StudentPracticePreview, int64, error)
 	UpdatePractice(tutorID int64, practiceID int64, req practiceDto.UpdatePractice) error
 	UpdatePracticeTime(tutorID int64, practiceID int64, req practiceDto.UpdatePracticeTime) error
 	UpdatePracticeSettings(tutorID int64, practiceID int64, req practiceDto.UpdatePracticeSettings) (*practiceDto.PracticeSettings, error)
@@ -35,7 +38,7 @@ type PracticeService interface {
 	DuplicatePracticeItem(tutorID int64, practiceID int64, practiceItemID int64) (*practiceDto.PracticeItem, error)
 	CreatePracticeTemplate(tutorID int64, req practiceDto.CreatePracticeTemplate) (*practiceDto.PracticeTemplate, error)
 	GetPracticeTemplateByID(tutorID int64, practiceTemplateID int64) (*practiceDto.PracticeTemplate, error)
-	GetPracticeTemplates(tutorID int64) ([]practiceDto.PracticeTemplate, error)
+	GetPracticeTemplates(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeTemplate, int64, error)
 	UpdatePracticeTemplate(tutorID int64, practiceTemplateID int64, req practiceDto.UpdatePracticeTemplate) error
 	DeleteOnePracticeTemplate(tutorID int64, practiceTemplateID int64) error
 	DeletePracticeTemplates(tutorID int64, req practiceDto.DeletePracticeTemplates) error
@@ -48,7 +51,7 @@ type PracticeService interface {
 	CreatePracticeFromTemplate(tutorID int64, practiceTemplateID int64) (*practiceDto.Practice, error)
 	SavePracticeAsTemplate(tutorID int64, practiceID int64) (*practiceDto.PracticeTemplate, error)
 	GrantPracticeAccess(tutorID int64, practiceID int64, req practiceDto.GrantPracticeAccess) error
-	GetPracticeStudents(tutorID int64, practiceID int64) ([]practiceDto.PracticeStudent, error)
+	GetPracticeStudents(tutorID int64, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeStudent, int64, error)
 	RevokePracticeAccess(tutorID int64, practiceID int64, req practiceDto.RevokePracticeAccess) error
 	UpdatePracticeUserDeadline(tutorID int64, practiceID int64, studentID int64, req practiceDto.UpdatePracticeUserDeadline) error
 	GrantAdditionalAttempts(tutorID int64, practiceID int64, studentID int64, req practiceDto.GrantAdditionalAttempts) error
@@ -58,8 +61,8 @@ type PracticeService interface {
 	SubmitPracticeAttempt(studentID int64, practiceID int64, practiceAttemptID int64, req practiceDto.SubmitPracticeAttempt) (*practiceDto.PracticeAttempt, error)
 	GetMyPracticeAttempts(studentID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error)
 	GetPracticeAttemptResultByID(studentID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeWithAttempt, error)
-	GetPendingPracticeAttempts(tutorID int64) ([]practiceDto.PendingPracticeAttempt, error)
-	GetPracticeAttempts(tutorID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error)
+	GetPendingPracticeAttempts(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.PendingPracticeAttempt, int64, error)
+	GetPracticeAttempts(tutorID int64, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeAttempt, int64, error)
 	GetPracticeAttemptByID(tutorID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error)
 	ReviewPracticeAnswers(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReviewPracticeAnswers) error
 	CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.CompletePracticeReview) error
@@ -88,7 +91,7 @@ func (p *PracticeHandler) CreatePractice(w http.ResponseWriter, r *http.Request)
 	}
 
 	var req practiceDto.CreatePractice
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.SubjectID != nil && *req.SubjectID <= 0) {
 		p.logger.Error("invalid create practice dto", zap.Error(err))
 		http.Error(w, "invalid create practice dto", http.StatusBadRequest)
 		return
@@ -141,7 +144,13 @@ func (p *PracticeHandler) GetPracticesByTutorID(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	res, err := p.service.GetPracticesByTutorID(userID)
+	params, err := practicePagination(r, "subject_id")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	res, count, err := p.service.GetPracticesByTutorID(userID, params)
 	if err != nil {
 		p.logger.Error("failed to get practices by tutor id", zap.Error(err))
 		http.Error(w, "failed to get practices by tutor id", http.StatusInternalServerError)
@@ -150,7 +159,15 @@ func (p *PracticeHandler) GetPracticesByTutorID(w http.ResponseWriter, r *http.R
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(res)
+	if params.Limit == 0 {
+		json.NewEncoder(w).Encode(res)
+		return
+	}
+	type responseDTO struct {
+		Practices []practiceDto.Practice `json:"practices"`
+		Count     int64                  `json:"count"`
+	}
+	json.NewEncoder(w).Encode(responseDTO{Practices: res, Count: count})
 }
 
 func (p *PracticeHandler) GetPracticesByStudentID(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +178,20 @@ func (p *PracticeHandler) GetPracticesByStudentID(w http.ResponseWriter, r *http
 		return
 	}
 
-	res, err := p.service.GetPracticesByStudentID(userID)
+	params, err := practicePagination(r, "subject_id", "status")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	switch params.Status {
+	case "", "all", "todo", "sent":
+	default:
+		http.Error(w, "invalid param status", http.StatusBadRequest)
+		return
+	}
+
+	res, count, err := p.service.GetPracticesByStudentID(userID, params)
 	if err != nil {
 		p.logger.Error("failed to get practices by student id", zap.Error(err))
 		http.Error(w, "failed to get practices by student id", http.StatusInternalServerError)
@@ -170,7 +200,15 @@ func (p *PracticeHandler) GetPracticesByStudentID(w http.ResponseWriter, r *http
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(res)
+	if params.Limit == 0 {
+		json.NewEncoder(w).Encode(res)
+		return
+	}
+	type responseDTO struct {
+		Practices []practiceDto.StudentPracticePreview `json:"practices"`
+		Count     int64                                `json:"count"`
+	}
+	json.NewEncoder(w).Encode(responseDTO{Practices: res, Count: count})
 }
 
 func (p *PracticeHandler) UpdatePractice(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +227,7 @@ func (p *PracticeHandler) UpdatePractice(w http.ResponseWriter, r *http.Request)
 	}
 
 	var req practiceDto.UpdatePractice
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.SubjectID != nil && *req.SubjectID <= 0) {
 		p.logger.Error("invalid update practice dto", zap.Error(err))
 		http.Error(w, "invalid update practice dto", http.StatusBadRequest)
 		return
@@ -530,7 +568,7 @@ func (p *PracticeHandler) CreatePracticeTemplate(w http.ResponseWriter, r *http.
 	}
 
 	var req practiceDto.CreatePracticeTemplate
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.SubjectID != nil && *req.SubjectID <= 0) {
 		p.logger.Error("invalid create practice template dto", zap.Error(err))
 		http.Error(w, "invalid create practice template dto", http.StatusBadRequest)
 		return
@@ -583,7 +621,13 @@ func (p *PracticeHandler) GetPracticeTemplates(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	res, err := p.service.GetPracticeTemplates(userID)
+	params, err := practicePagination(r, "subject_id")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	res, count, err := p.service.GetPracticeTemplates(userID, params)
 	if err != nil {
 		p.logger.Error("failed to get practice templates", zap.Error(err))
 		http.Error(w, "failed to get practice templates", http.StatusInternalServerError)
@@ -592,7 +636,15 @@ func (p *PracticeHandler) GetPracticeTemplates(w http.ResponseWriter, r *http.Re
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(res)
+	if params.Limit == 0 {
+		json.NewEncoder(w).Encode(res)
+		return
+	}
+	type responseDTO struct {
+		PracticeTemplates []practiceDto.PracticeTemplate `json:"practice_templates"`
+		Count             int64                          `json:"count"`
+	}
+	json.NewEncoder(w).Encode(responseDTO{PracticeTemplates: res, Count: count})
 }
 
 func (p *PracticeHandler) UpdatePracticeTemplate(w http.ResponseWriter, r *http.Request) {
@@ -611,7 +663,7 @@ func (p *PracticeHandler) UpdatePracticeTemplate(w http.ResponseWriter, r *http.
 	}
 
 	var req practiceDto.UpdatePracticeTemplate
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.SubjectID != nil && *req.SubjectID <= 0) {
 		p.logger.Error("invalid update practice template dto", zap.Error(err))
 		http.Error(w, "invalid update practice template dto", http.StatusBadRequest)
 		return
@@ -978,7 +1030,13 @@ func (p *PracticeHandler) GetPracticeStudents(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	res, err := p.service.GetPracticeStudents(userID, practiceID)
+	params, err := practicePagination(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	res, count, err := p.service.GetPracticeStudents(userID, practiceID, params)
 	if err != nil {
 		p.logger.Error("failed to get practice students", zap.Error(err))
 		http.Error(w, "failed to get practice students", http.StatusInternalServerError)
@@ -987,7 +1045,15 @@ func (p *PracticeHandler) GetPracticeStudents(w http.ResponseWriter, r *http.Req
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(res)
+	if params.Limit == 0 {
+		json.NewEncoder(w).Encode(res)
+		return
+	}
+	type responseDTO struct {
+		Students []practiceDto.PracticeStudent `json:"students"`
+		Count    int64                         `json:"count"`
+	}
+	json.NewEncoder(w).Encode(responseDTO{Students: res, Count: count})
 }
 
 func (p *PracticeHandler) RevokePracticeAccess(w http.ResponseWriter, r *http.Request) {
@@ -1305,7 +1371,13 @@ func (p *PracticeHandler) GetPendingPracticeAttempts(w http.ResponseWriter, r *h
 		return
 	}
 
-	res, err := p.service.GetPendingPracticeAttempts(userID)
+	params, err := practicePagination(r, "group_id")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	res, count, err := p.service.GetPendingPracticeAttempts(userID, params)
 	if err != nil {
 		p.logger.Error("failed to get pending practice attempts", zap.Error(err))
 		http.Error(w, "failed to get pending practice attempts", http.StatusInternalServerError)
@@ -1314,7 +1386,15 @@ func (p *PracticeHandler) GetPendingPracticeAttempts(w http.ResponseWriter, r *h
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(res)
+	if params.Limit == 0 {
+		json.NewEncoder(w).Encode(res)
+		return
+	}
+	type responseDTO struct {
+		Attempts []practiceDto.PendingPracticeAttempt `json:"attempts"`
+		Count    int64                                `json:"count"`
+	}
+	json.NewEncoder(w).Encode(responseDTO{Attempts: res, Count: count})
 }
 
 func (p *PracticeHandler) GetPracticeAttempts(w http.ResponseWriter, r *http.Request) {
@@ -1332,7 +1412,20 @@ func (p *PracticeHandler) GetPracticeAttempts(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	res, err := p.service.GetPracticeAttempts(userID, practiceID)
+	params, err := practicePagination(r, "student_id", "status")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	switch params.Status {
+	case "", "IN_PROGRESS", "SUBMITTED", "CHECKED", "RETURNED":
+	default:
+		http.Error(w, "invalid param status", http.StatusBadRequest)
+		return
+	}
+
+	res, count, err := p.service.GetPracticeAttempts(userID, practiceID, params)
 	if err != nil {
 		p.logger.Error("failed to get practice attempts", zap.Error(err))
 		http.Error(w, "failed to get practice attempts", http.StatusInternalServerError)
@@ -1341,7 +1434,15 @@ func (p *PracticeHandler) GetPracticeAttempts(w http.ResponseWriter, r *http.Req
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(res)
+	if params.Limit == 0 {
+		json.NewEncoder(w).Encode(res)
+		return
+	}
+	type responseDTO struct {
+		Attempts []practiceDto.PracticeAttempt `json:"attempts"`
+		Count    int64                         `json:"count"`
+	}
+	json.NewEncoder(w).Encode(responseDTO{Attempts: res, Count: count})
 }
 
 func (p *PracticeHandler) GetPracticeAttemptByID(w http.ResponseWriter, r *http.Request) {
@@ -1653,4 +1754,57 @@ func (p *PracticeHandler) AddMediaToPractice(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(res)
+}
+
+func practicePagination(r *http.Request, filters ...string) (practiceDto.GetWithPagination, error) {
+	var params practiceDto.GetWithPagination
+	query := r.URL.Query()
+	hasFilters := false
+	for _, key := range []string{"status", "subject_id", "student_id", "group_id"} {
+		if !query.Has(key) {
+			continue
+		}
+		hasFilters = true
+		if !slices.Contains(filters, key) {
+			return params, fmt.Errorf("invalid param %s", key)
+		}
+		if key == "status" {
+			params.Status = query.Get(key)
+			continue
+		}
+
+		id, err := strconv.ParseInt(query.Get(key), 10, 64)
+		if err != nil || id < 1 {
+			return params, fmt.Errorf("invalid param %s", key)
+		}
+		switch key {
+		case "subject_id":
+			params.SubjectID = &id
+		case "student_id":
+			params.StudentID = &id
+		case "group_id":
+			params.GroupID = &id
+		}
+	}
+
+	// Keep the original array response until the client requests a page or a filter.
+	if !query.Has("page") && !query.Has("limit") && !query.Has("search") && !hasFilters {
+		return params, nil
+	}
+	params.Page, params.Limit = 1, 20
+	var err error
+	if query.Has("page") {
+		params.Page, err = strconv.ParseInt(query.Get("page"), 10, 32)
+		if err != nil || params.Page < 1 {
+			return params, fmt.Errorf("invalid param page")
+		}
+	}
+	if query.Has("limit") {
+		params.Limit, err = strconv.ParseInt(query.Get("limit"), 10, 32)
+		if err != nil || params.Limit < 1 || params.Limit > 100 {
+			return params, fmt.Errorf("invalid param limit")
+		}
+	}
+	params.Search = strings.TrimSpace(query.Get("search"))
+	return params, nil
 }

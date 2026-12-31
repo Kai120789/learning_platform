@@ -1,15 +1,17 @@
 package service
 
 import (
+	"learning-platform/api-gateway/internal/dto/practiceDto"
 	"learning-platform/api-gateway/internal/dto/subjectDto"
 	"learning-platform/api-gateway/internal/dto/tutorDto"
 	"learning-platform/api-gateway/internal/dto/userDto"
 )
 
 type TutorService struct {
-	client  TutorClient
-	subject TutorSubjectService
-	user    TutorUserService
+	client   TutorClient
+	subject  TutorSubjectService
+	user     TutorUserService
+	practice TutorPracticeClient
 }
 
 type TutorClient interface {
@@ -40,7 +42,12 @@ type TutorSubjectService interface {
 	GetOneSubject(subjectID int64) (*subjectDto.Subject, error)
 }
 
+type TutorPracticeClient interface {
+	GetPracticeStudents(tutorID, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeStudent, int64, error)
+}
+
 type TutorUserService interface {
+	SearchStudentIDs(search string) ([]int64, error)
 	GetUsersShortInfo(userIDs []int64) ([]userDto.UserShortInfo, error)
 }
 
@@ -48,11 +55,13 @@ func NewTutorService(
 	client TutorClient,
 	subject TutorSubjectService,
 	user TutorUserService,
+	practice TutorPracticeClient,
 ) *TutorService {
 	return &TutorService{
-		client:  client,
-		subject: subject,
-		user:    user,
+		client:   client,
+		subject:  subject,
+		user:     user,
+		practice: practice,
 	}
 }
 
@@ -84,11 +93,22 @@ func (t *TutorService) DeleteStudents(tutorID int64, studentIDs []int64) error {
 }
 
 func (t *TutorService) GetTutorStudents(getTutorStudents tutorDto.GetTutorStudents) ([]tutorDto.TutorStudentWithInfo, int64, error) {
+	if getTutorStudents.Search != "" {
+		studentIDs, err := t.user.SearchStudentIDs(getTutorStudents.Search)
+		if err != nil {
+			return nil, 0, err
+		}
+		getTutorStudents.StudentIDs = studentIDs
+	}
+
 	tutorStudents, count, err := t.client.GetTutorStudents(getTutorStudents)
 	if err != nil {
 		return nil, 0, err
 	}
 
+	if len(tutorStudents) == 0 {
+		return []tutorDto.TutorStudentWithInfo{}, count, nil
+	}
 	var studentIDs []int64
 	for _, oneStudent := range tutorStudents {
 		studentIDs = append(studentIDs, oneStudent.StudentID)
@@ -104,9 +124,30 @@ func (t *TutorService) GetTutorStudents(getTutorStudents tutorDto.GetTutorStuden
 		studentsByID[oneStudent.ID] = oneStudent
 	}
 
+	access := make(map[int64]bool)
+	if getTutorStudents.PracticeID != nil {
+		granted, _, err := t.practice.GetPracticeStudents(getTutorStudents.TutorID, *getTutorStudents.PracticeID, practiceDto.GetWithPagination{
+			StudentIDs: studentIDs,
+			Page:       1,
+			Limit:      int64(len(studentIDs)),
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, student := range granted {
+			access[student.StudentID] = true
+		}
+	}
+
 	var resTutorStudents []tutorDto.TutorStudentWithInfo
 	for _, oneStudent := range tutorStudents {
+		var hasAccess *bool
+		if getTutorStudents.PracticeID != nil {
+			granted := access[oneStudent.StudentID]
+			hasAccess = &granted
+		}
 		resTutorStudents = append(resTutorStudents, tutorDto.TutorStudentWithInfo{
+			HasAccess:        hasAccess,
 			Student:          studentsByID[oneStudent.StudentID],
 			LastInteractedAt: oneStudent.LastInteractedAt,
 		})

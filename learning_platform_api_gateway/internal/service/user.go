@@ -22,6 +22,7 @@ type UserClient interface {
 	UpdateUserTheme(userID int64, theme enum.UserTheme) error
 	UpdateUserAvatar(userID int64, avatar string) error
 	GetUsersShortInfo(userIDs []int64) ([]userDto.UserShortInfo, error)
+	SearchStudentIDs(search string) ([]int64, error)
 	GetUsersWithPagination(request userDto.GetWithPagination) (*userDto.UsersWithCount, error)
 }
 
@@ -131,4 +132,12 @@ func (u *UserService) GetUsersWithPagination(request userDto.GetWithPagination) 
 	}
 
 	return res, nil
+}
+
+func (u *UserService) SearchStudentIDs(search string) ([]int64, error) {
+	studentIDs, err := u.client.SearchStudentIDs(search)
+	if err != nil {
+		return nil, err
+	}
+	return studentIDs, nil
 }

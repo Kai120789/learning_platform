@@ -259,8 +259,8 @@ func (u *UserHandler) GetUsersWithPagination(w http.ResponseWriter, r *http.Requ
 	limitStr := r.URL.Query().Get("limit")
 	role := r.URL.Query().Get("role")
 
-	page, err := strconv.Atoi(pageStr)
-	if err != nil {
+	page, err := strconv.ParseInt(pageStr, 10, 32)
+	if err != nil || page < 1 {
 		u.logger.Error(
 			"invalid param page",
 			zap.Error(err),
@@ -269,8 +269,8 @@ func (u *UserHandler) GetUsersWithPagination(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	limit, err := strconv.Atoi(limitStr)
-	if err != nil {
+	limit, err := strconv.ParseInt(limitStr, 10, 32)
+	if err != nil || limit < 1 || limit > 100 {
 		u.logger.Error(
 			"invalid param limit",
 			zap.Error(err),
@@ -281,8 +281,8 @@ func (u *UserHandler) GetUsersWithPagination(w http.ResponseWriter, r *http.Requ
 
 	res, err := u.service.GetUsersWithPagination(userDto.GetWithPagination{
 		Search: search,
-		Page:   int64(page),
-		Limit:  int64(limit),
+		Page:   page,
+		Limit:  limit,
 		Role:   enum.UserRole(role),
 	})
 	if err != nil {

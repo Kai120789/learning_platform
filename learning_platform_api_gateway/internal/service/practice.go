@@ -5,6 +5,7 @@ import (
 	"learning-platform/api-gateway/internal/dto/groupDto"
 	"learning-platform/api-gateway/internal/dto/mediaDto"
 	"learning-platform/api-gateway/internal/dto/practiceDto"
+	"learning-platform/api-gateway/internal/dto/userDto"
 	"slices"
 )
 
@@ -12,13 +13,19 @@ type PracticeService struct {
 	client PracticeClient
 	group  PracticeGroupService
 	media  PracticeMediaService
+	user   PracticeUserService
+}
+
+type PracticeUserService interface {
+	GetUsersShortInfo(userIDs []int64) ([]userDto.UserShortInfo, error)
+	SearchStudentIDs(search string) ([]int64, error)
 }
 
 type PracticeClient interface {
 	CreatePractice(tutorID int64, req practiceDto.CreatePractice) (*practiceDto.Practice, error)
 	GetPracticeByID(tutorID int64, practiceID int64) (*practiceDto.Practice, error)
-	GetPracticesByTutorID(tutorID int64) ([]practiceDto.Practice, error)
-	GetPracticesByStudentID(studentID int64) ([]practiceDto.StudentPracticePreview, error)
+	GetPracticesByTutorID(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.Practice, int64, error)
+	GetPracticesByStudentID(studentID int64, params practiceDto.GetWithPagination) ([]practiceDto.StudentPracticePreview, int64, error)
 	UpdatePractice(tutorID int64, practiceID int64, req practiceDto.UpdatePractice) error
 	UpdatePracticeTime(tutorID int64, practiceID int64, req practiceDto.UpdatePracticeTime) error
 	UpdatePracticeSettings(tutorID int64, practiceID int64, req practiceDto.UpdatePracticeSettings) (*practiceDto.PracticeSettings, error)
@@ -32,7 +39,7 @@ type PracticeClient interface {
 	DuplicatePracticeItem(tutorID int64, practiceID int64, practiceItemID int64) (*practiceDto.PracticeItem, error)
 	CreatePracticeTemplate(tutorID int64, req practiceDto.CreatePracticeTemplate) (*practiceDto.PracticeTemplate, error)
 	GetPracticeTemplateByID(tutorID int64, practiceTemplateID int64) (*practiceDto.PracticeTemplate, error)
-	GetPracticeTemplates(tutorID int64) ([]practiceDto.PracticeTemplate, error)
+	GetPracticeTemplates(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeTemplate, int64, error)
 	UpdatePracticeTemplate(tutorID int64, practiceTemplateID int64, req practiceDto.UpdatePracticeTemplate) error
 	DeleteOnePracticeTemplate(tutorID int64, practiceTemplateID int64) error
 	DeletePracticeTemplates(tutorID int64, req practiceDto.DeletePracticeTemplates) error
@@ -45,7 +52,7 @@ type PracticeClient interface {
 	CreatePracticeFromTemplate(tutorID int64, practiceTemplateID int64) (*practiceDto.Practice, error)
 	SavePracticeAsTemplate(tutorID int64, practiceID int64) (*practiceDto.PracticeTemplate, error)
 	GrantPracticeAccess(tutorID int64, practiceID int64, studentIDs []int64) error
-	GetPracticeStudents(tutorID int64, practiceID int64) ([]practiceDto.PracticeStudent, error)
+	GetPracticeStudents(tutorID int64, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeStudent, int64, error)
 	RevokePracticeAccess(tutorID int64, practiceID int64, req practiceDto.RevokePracticeAccess) error
 	UpdatePracticeUserDeadline(tutorID int64, practiceID int64, studentID int64, req practiceDto.UpdatePracticeUserDeadline) error
 	GrantAdditionalAttempts(tutorID int64, practiceID int64, studentID int64, req practiceDto.GrantAdditionalAttempts) error
@@ -55,8 +62,8 @@ type PracticeClient interface {
 	SubmitPracticeAttempt(studentID int64, practiceID int64, practiceAttemptID int64, req practiceDto.SubmitPracticeAttempt) (*practiceDto.PracticeAttempt, error)
 	GetMyPracticeAttempts(studentID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error)
 	GetPracticeAttemptResultByID(studentID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeWithAttempt, error)
-	GetPendingPracticeAttempts(tutorID int64) ([]practiceDto.PendingPracticeAttempt, error)
-	GetPracticeAttempts(tutorID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error)
+	GetPendingPracticeAttempts(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.PendingPracticeAttempt, int64, error)
+	GetPracticeAttempts(tutorID int64, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeAttempt, int64, error)
 	GetPracticeAttemptByID(tutorID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error)
 	ReviewPracticeAnswers(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.ReviewPracticeAnswers) error
 	CompletePracticeReview(tutorID int64, practiceID int64, practiceAttemptID int64, req practiceDto.CompletePracticeReview) error
@@ -86,11 +93,13 @@ func NewPracticeService(
 	client PracticeClient,
 	group PracticeGroupService,
 	media PracticeMediaService,
+	user PracticeUserService,
 ) *PracticeService {
 	return &PracticeService{
 		client: client,
 		group:  group,
 		media:  media,
+		user:   user,
 	}
 }
 
@@ -112,22 +121,22 @@ func (p *PracticeService) GetPracticeByID(tutorID int64, practiceID int64) (*pra
 	return res, nil
 }
 
-func (p *PracticeService) GetPracticesByTutorID(tutorID int64) ([]practiceDto.Practice, error) {
-	res, err := p.client.GetPracticesByTutorID(tutorID)
+func (p *PracticeService) GetPracticesByTutorID(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.Practice, int64, error) {
+	res, count, err := p.client.GetPracticesByTutorID(tutorID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return res, nil
+	return res, count, nil
 }
 
-func (p *PracticeService) GetPracticesByStudentID(studentID int64) ([]practiceDto.StudentPracticePreview, error) {
-	res, err := p.client.GetPracticesByStudentID(studentID)
+func (p *PracticeService) GetPracticesByStudentID(studentID int64, params practiceDto.GetWithPagination) ([]practiceDto.StudentPracticePreview, int64, error) {
+	res, count, err := p.client.GetPracticesByStudentID(studentID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return res, nil
+	return res, count, nil
 }
 
 func (p *PracticeService) UpdatePractice(tutorID int64, practiceID int64, req practiceDto.UpdatePractice) error {
@@ -247,13 +256,13 @@ func (p *PracticeService) GetPracticeTemplateByID(tutorID int64, practiceTemplat
 	return res, nil
 }
 
-func (p *PracticeService) GetPracticeTemplates(tutorID int64) ([]practiceDto.PracticeTemplate, error) {
-	res, err := p.client.GetPracticeTemplates(tutorID)
+func (p *PracticeService) GetPracticeTemplates(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeTemplate, int64, error) {
+	res, count, err := p.client.GetPracticeTemplates(tutorID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return res, nil
+	return res, count, nil
 }
 
 func (p *PracticeService) UpdatePracticeTemplate(tutorID int64, practiceTemplateID int64, req practiceDto.UpdatePracticeTemplate) error {
@@ -386,13 +395,34 @@ func (p *PracticeService) GrantPracticeAccess(tutorID int64, practiceID int64, r
 	return nil
 }
 
-func (p *PracticeService) GetPracticeStudents(tutorID int64, practiceID int64) ([]practiceDto.PracticeStudent, error) {
-	res, err := p.client.GetPracticeStudents(tutorID, practiceID)
-	if err != nil {
-		return nil, err
+func (p *PracticeService) GetPracticeStudents(tutorID int64, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeStudent, int64, error) {
+	if params.Search != "" {
+		studentIDs, err := p.user.SearchStudentIDs(params.Search)
+		if err != nil {
+			return nil, 0, err
+		}
+		params.StudentIDs = studentIDs
 	}
 
-	return res, nil
+	res, count, err := p.client.GetPracticeStudents(tutorID, practiceID, params)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if params.Limit > 0 && len(res) > 0 {
+		studentIDs := make([]int64, 0, len(res))
+		for _, one := range res {
+			studentIDs = append(studentIDs, one.StudentID)
+		}
+		students, err := p.getStudentsByID(studentIDs)
+		if err != nil {
+			return nil, 0, err
+		}
+		for i := range res {
+			res[i].Student = students[res[i].StudentID]
+		}
+	}
+	return res, count, nil
 }
 
 func (p *PracticeService) RevokePracticeAccess(tutorID int64, practiceID int64, req practiceDto.RevokePracticeAccess) error {
@@ -476,22 +506,94 @@ func (p *PracticeService) GetPracticeAttemptResultByID(studentID int64, practice
 	return res, nil
 }
 
-func (p *PracticeService) GetPendingPracticeAttempts(tutorID int64) ([]practiceDto.PendingPracticeAttempt, error) {
-	res, err := p.client.GetPendingPracticeAttempts(tutorID)
-	if err != nil {
-		return nil, err
+func (p *PracticeService) GetPendingPracticeAttempts(tutorID int64, params practiceDto.GetWithPagination) ([]practiceDto.PendingPracticeAttempt, int64, error) {
+	if params.GroupID != nil {
+		group, err := p.group.GetGroupByID(*params.GroupID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if group.TutorID != tutorID {
+			return []practiceDto.PendingPracticeAttempt{}, 0, nil
+		}
+
+		studentIDs, err := p.group.GetGroupUsers(*params.GroupID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(studentIDs) == 0 {
+			return []practiceDto.PendingPracticeAttempt{}, 0, nil
+		}
+		params.GroupStudentIDs = studentIDs
 	}
 
-	return res, nil
+	if params.Search != "" {
+		studentIDs, err := p.user.SearchStudentIDs(params.Search)
+		if err != nil {
+			return nil, 0, err
+		}
+		params.StudentIDs = studentIDs
+	}
+
+	res, count, err := p.client.GetPendingPracticeAttempts(tutorID, params)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if params.Limit > 0 && len(res) > 0 {
+		studentIDs := make([]int64, 0, len(res))
+		for _, one := range res {
+			studentIDs = append(studentIDs, one.StudentID)
+		}
+		students, err := p.getStudentsByID(studentIDs)
+		if err != nil {
+			return nil, 0, err
+		}
+		for i := range res {
+			res[i].Student = students[res[i].StudentID]
+		}
+	}
+	return res, count, nil
 }
 
-func (p *PracticeService) GetPracticeAttempts(tutorID int64, practiceID int64) ([]practiceDto.PracticeAttempt, error) {
-	res, err := p.client.GetPracticeAttempts(tutorID, practiceID)
-	if err != nil {
-		return nil, err
+func (p *PracticeService) GetPracticeAttempts(tutorID int64, practiceID int64, params practiceDto.GetWithPagination) ([]practiceDto.PracticeAttempt, int64, error) {
+	if params.Search != "" {
+		studentIDs, err := p.user.SearchStudentIDs(params.Search)
+		if err != nil {
+			return nil, 0, err
+		}
+		params.StudentIDs = studentIDs
 	}
 
-	return res, nil
+	if params.StudentID != nil {
+		if params.Search != "" && !slices.Contains(params.StudentIDs, *params.StudentID) {
+			return []practiceDto.PracticeAttempt{}, 0, nil
+		}
+		params.StudentIDs = []int64{*params.StudentID}
+	}
+
+	res, count, err := p.client.GetPracticeAttempts(tutorID, practiceID, params)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if params.Limit > 0 && len(res) > 0 {
+		studentIDs := make([]int64, 0, len(res))
+		for _, one := range res {
+			if one.StudentID != nil {
+				studentIDs = append(studentIDs, *one.StudentID)
+			}
+		}
+		students, err := p.getStudentsByID(studentIDs)
+		if err != nil {
+			return nil, 0, err
+		}
+		for i := range res {
+			if res[i].StudentID != nil {
+				res[i].Student = students[*res[i].StudentID]
+			}
+		}
+	}
+	return res, count, nil
 }
 
 func (p *PracticeService) GetPracticeAttemptByID(tutorID int64, practiceID int64, practiceAttemptID int64) (*practiceDto.PracticeAttempt, error) {
@@ -582,4 +684,16 @@ func (p *PracticeService) AddMediaToPractice(files []mediaDto.FileDataType) ([]s
 	}
 
 	return objectIDs, nil
+}
+
+func (p *PracticeService) getStudentsByID(studentIDs []int64) (map[int64]*userDto.UserShortInfo, error) {
+	students, err := p.user.GetUsersShortInfo(studentIDs)
+	if err != nil {
+		return nil, err
+	}
+	studentsByID := make(map[int64]*userDto.UserShortInfo, len(students))
+	for i := range students {
+		studentsByID[students[i].ID] = &students[i]
+	}
+	return studentsByID, nil
 }

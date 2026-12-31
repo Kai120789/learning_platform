@@ -11,6 +11,7 @@ type TutorStudent struct {
 }
 
 type TutorStudentWithInfo struct {
+	HasAccess        *bool                 `json:"has_access,omitempty"`
 	Student          userDto.UserShortInfo `json:"student"`
 	LastInteractedAt *time.Time            `json:"last_interacted_at"`
 }

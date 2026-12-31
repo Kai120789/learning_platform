@@ -35,7 +35,7 @@ type Client struct {
 func New(client *Client, redis *redis.RedisStorage) *Service {
 	userTutorService := NewUserService(client.UserClient, nil)
 	subjectService := NewSubjectService(client.SubjectClient)
-	tutorService := NewTutorService(client.TutorClient, subjectService, userTutorService)
+	tutorService := NewTutorService(client.TutorClient, subjectService, userTutorService, client.PracticeClient)
 	mediaService := NewMediaService(client.MediaClient)
 	userService := NewUserService(client.UserClient, tutorService)
 	groupService := NewGroupService(client.GroupClient, userService, subjectService)
@@ -50,6 +50,6 @@ func New(client *Client, redis *redis.RedisStorage) *Service {
 		MaterialService: NewMaterialService(client.MaterialClient, mediaService),
 		TutorService:    tutorService,
 		BoardService:    NewBoardService(client.BoardClient, tutorService, mediaService),
-		PracticeService: NewPracticeService(client.PracticeClient, groupService, mediaService),
+		PracticeService: NewPracticeService(client.PracticeClient, groupService, mediaService, userService),
 	}
 }
