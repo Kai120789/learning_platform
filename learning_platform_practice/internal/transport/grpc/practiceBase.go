@@ -386,7 +386,7 @@ func enumToProtoPracticeAttemptStatus(status enum.PracticeAttemptStatus) practic
 	switch status {
 	case enum.InProgress:
 		return practiceGRPC.PracticeAttemptStatus_IN_PROGRESS
-	case enum.Submitted:
+	case enum.Grading, enum.Submitted:
 		return practiceGRPC.PracticeAttemptStatus_SUBMITTED
 	case enum.Checked:
 		return practiceGRPC.PracticeAttemptStatus_CHECKED

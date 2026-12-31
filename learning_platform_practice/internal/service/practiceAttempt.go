@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"learning-platform/practice/internal/dto"
@@ -15,6 +16,8 @@ type PracticeAttemptService struct {
 }
 
 type PracticeAttemptStorage interface {
+	SubmitAllExpiredPracticeAttempts(ctx context.Context) (int64, error)
+	AutoCheckNextPracticeAttempt(ctx context.Context, check func(dto.PracticeCheckItem) *int64) (bool, error)
 	GetStudentsAttemptsCount(practiceID int64, studentIDs []int64) (map[int64]int64, error)
 	StartPracticeAttempt(practiceID, studentID int64) (int64, error)
 	SubmitExpiredPracticeAttempts(practiceID, studentID int64) error
@@ -135,15 +138,14 @@ func (pat *PracticeAttemptService) SubmitPracticeAttempt(
 		if err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("practice attempt was not submitted")
 	}
 
 	attempt, _, err := pat.practiceAttemptStorage.GetPracticeAttempt(practiceID, studentID, &practiceAttemptID)
 	if err != nil {
 		return nil, err
 	}
-	if attempt == nil {
-		return nil, fmt.Errorf("practice attempt not found")
+	if attempt == nil || attempt.Status == enum.InProgress {
+		return nil, fmt.Errorf("practice attempt was not submitted")
 	}
 
 	return attempt, nil

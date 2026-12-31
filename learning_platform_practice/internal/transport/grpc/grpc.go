@@ -64,3 +64,7 @@ func (g *GRPCServer) Run() error {
 
 	return nil
 }
+
+func (g *GRPCServer) Stop() {
+	g.server.GracefulStop()
+}

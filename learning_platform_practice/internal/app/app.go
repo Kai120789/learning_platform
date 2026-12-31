@@ -1,13 +1,19 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"go.uber.org/zap"
 	"learning-platform/practice/internal/config"
 	"learning-platform/practice/internal/service"
 	"learning-platform/practice/internal/storage"
 	"learning-platform/practice/internal/transport/grpc"
+	"learning-platform/practice/internal/worker"
 	"learning-platform/practice/pkg/logger"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
 )
 
 func StartApp() {
@@ -53,8 +59,22 @@ func StartApp() {
 		PracticeReviewService:       serviceLayer.PracticeReviewService,
 	})
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	workers := worker.NewPracticeWorker(serviceLayer.PracticeAttemptService, log)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		workers.Run(ctx)
+	})
+	wg.Go(func() {
+		<-ctx.Done()
+		grpcServer.Stop()
+	})
+
 	log.Info("grpc server started", zap.String("address", cfg.GRPCServerAddress))
 	if err := grpcServer.Run(); err != nil {
 		log.Error("failed to start gRPC server", zap.Error(err))
 	}
+	stop()
+	wg.Wait()
 }

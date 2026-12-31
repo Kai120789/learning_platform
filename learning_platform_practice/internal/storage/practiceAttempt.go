@@ -154,7 +154,7 @@ func (pat *PracticeAttemptStorage) SubmitExpiredPracticeAttempts(practiceID, stu
 	query := `
 		UPDATE practice_attempts AS pa
 		SET
-			status = 'SUBMITTED',
+			status = 'GRADING',
 			expires_at = LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time)),
 			submitted_at = LEAST(pa.expires_at, COALESCE(pu.access_end_time, p.end_time)),
 			updated_at = NOW(),
@@ -260,7 +260,7 @@ func (pat *PracticeAttemptStorage) SubmitPracticeAttempt(
 	query := `
 		UPDATE practice_attempts AS pa
 		SET
-			status = 'SUBMITTED',
+			status = 'GRADING',
 			submitted_at = NOW(),
 			updated_at = NOW(),
 			revision = pa.revision + 1
@@ -505,6 +505,7 @@ func (pat *PracticeAttemptStorage) GetPracticeAttempts(
 		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
 		JOIN practices AS p ON p.id = pu.practice_id
 		WHERE p.id = $1 AND p.tutor_id = $2 AND p.deleted_at IS NULL
+		  AND pa.status <> 'GRADING'
 		ORDER BY pa.started_at DESC, pa.id DESC
 	`
 
@@ -588,6 +589,7 @@ func (pat *PracticeAttemptStorage) GetPracticeAttemptByID(
 		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
 		JOIN practices AS p ON p.id = pu.practice_id
 		WHERE p.id = $1 AND p.tutor_id = $2 AND pa.id = $3 AND p.deleted_at IS NULL
+		  AND pa.status <> 'GRADING'
 	`
 
 	err := pat.conn.QueryRow(context.Background(), query, practiceID, tutorID, practiceAttemptID).Scan(
