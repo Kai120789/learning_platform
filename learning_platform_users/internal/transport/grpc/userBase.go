@@ -19,6 +19,7 @@ type UserBaseService interface {
 	ChangePassword(userID int64, newPasswordHash string) error
 	ChangeEmail(userID int64, newEmail string) error
 	GetUserData(userID int64) (*dto.UserData, error)
+	SearchStudentIDs(search string) ([]int64, error)
 	GetUsersWithPagination(request dto.GetWithPagination) (*dto.UsersWithCount, error)
 }
 
@@ -336,4 +337,16 @@ func mapDate(bd *userGRPC.Date) *time.Time {
 	)
 
 	return &birthDate
+}
+
+func (u *UserGRPCServer) SearchStudentIds(
+	ctx context.Context,
+	in *userGRPC.SearchStudentIdsRequest,
+) (*userGRPC.SearchStudentIdsResponse, error) {
+	ids, err := u.UserBaseService.SearchStudentIDs(in.GetSearch())
+	if err != nil {
+		u.logger.Error("failed to search student ids", zap.Error(err))
+		return nil, status.Error(codes.Internal, "failed to search student ids")
+	}
+	return &userGRPC.SearchStudentIdsResponse{StudentIds: ids}, nil
 }

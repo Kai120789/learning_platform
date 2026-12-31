@@ -154,7 +154,8 @@ func (u *UserBaseStorage) GetUsersWithPagination(request dto.GetWithPagination) 
 			)
 		ORDER BY
 			ui.surname,
-			ui.name
+			ui.name,
+			u.id
 		LIMIT $2
 		OFFSET $3;
 	`
@@ -212,4 +213,36 @@ func (u *UserBaseStorage) GetUsersCountByRole(search string, role enum.UserRole)
 	}
 
 	return usersCount, nil
+}
+
+func (u *UserBaseStorage) SearchStudentIDs(search string) ([]int64, error) {
+	var studentIDs []int64
+	query := `
+		SELECT u.id
+		FROM users AS u
+		JOIN user_info AS ui ON ui.user_id = u.id
+		WHERE u.role = 'STUDENT'
+		  AND $1 <> ''
+		  AND (
+		      strpos(lower(concat_ws(' ', ui.surname, ui.name, ui.patronymic)), lower($1)) > 0
+		      OR strpos(lower(concat_ws(' ', ui.name, ui.surname, ui.patronymic)), lower($1)) > 0
+		      OR (ltrim($1, '@') <> '' AND strpos(lower(ui.tg_username), lower(ltrim($1, '@'))) > 0)
+		  )
+	`
+	rows, err := u.conn.Query(context.Background(), query, search)
+	if err != nil {
+		return nil, fmt.Errorf("search student ids: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var studentID int64
+		err = rows.Scan(&studentID)
+		if err != nil {
+			return nil, fmt.Errorf("scan student id: %w", err)
+		}
+		studentIDs = append(studentIDs, studentID)
+	}
+
+	return studentIDs, nil
 }

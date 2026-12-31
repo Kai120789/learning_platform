@@ -21,6 +21,7 @@ type UserBaseStorage interface {
 	GetUserByEmail(email string) (*models.User, error)
 	ChangePassword(userID int64, newPasswordHash string) error
 	ChangeEmail(userID int64, newEmail string) error
+	SearchStudentIDs(search string) ([]int64, error)
 	GetUsersWithPagination(request dto.GetWithPagination) ([]dto.UserShortInfo, error)
 	GetUsersCountByRole(search string, role enum.UserRole) (int64, error)
 }
@@ -132,6 +133,14 @@ func (u *UserBaseService) GetUsersWithPagination(request dto.GetWithPagination) 
 		Users: users,
 		Count: count,
 	}, nil
+}
+
+func (u *UserBaseService) SearchStudentIDs(search string) ([]int64, error) {
+	studentIDs, err := u.storage.SearchStudentIDs(search)
+	if err != nil {
+		return nil, err
+	}
+	return studentIDs, nil
 }
 
 func formUserDto(
