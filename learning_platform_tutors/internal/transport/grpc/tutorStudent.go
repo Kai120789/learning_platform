@@ -77,6 +77,8 @@ func (t *TutorGRPCServer) GetTutorStudents(
 	in *tutorGRPC.GetTutorStudentsRequest,
 ) (*tutorGRPC.GetTutorStudentsResponse, error) {
 	request := dto.GetTutorStudents{
+		Search:               in.GetSearch(),
+		StudentIDs:           in.GetStudentIds(),
 		TutorID:              in.GetTutorId(),
 		InteractedWithinDays: in.InteractedWithinDays,
 		Page:                 in.GetPage(),

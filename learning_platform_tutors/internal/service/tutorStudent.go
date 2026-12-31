@@ -15,7 +15,7 @@ type TutorStudentStorage interface {
 	DeleteStudents(tutorID int64, studentIDs []int64) error
 	GetTutorStudents(getTutorStudents dto.GetTutorStudents) ([]models.TutorStudent, int64, error)
 	UpdateLastInteracted(tutorID, studentID int64) error
-	GetOneTutorStudentsCount(tutorID int64, interactedWithinDays *int64) (int64, error)
+	GetOneTutorStudentsCount(request dto.GetTutorStudents) (int64, error)
 	GetTutorsStudentsCount(tutorIDs []int64) ([]int64, error)
 }
 
@@ -64,7 +64,7 @@ func (ts *TutorStudentService) GetTutorStudents(
 }
 
 func (ts *TutorStudentService) GetOneTutorStudentsCount(tutorID int64) (int64, error) {
-	res, err := ts.storage.GetOneTutorStudentsCount(tutorID, nil)
+	res, err := ts.storage.GetOneTutorStudentsCount(dto.GetTutorStudents{TutorID: tutorID})
 	if err != nil {
 		return 0, err
 	}

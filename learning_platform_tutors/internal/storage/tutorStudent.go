@@ -76,6 +76,7 @@ func (ts *TutorStudentStorage) GetTutorStudents(
 		  	$2::BIGINT IS NULL
 		  	OR last_interacted_at >= now() - ($2 * INTERVAL '1 day')
 	  	)
+		  AND ($5 = '' OR student_id = ANY($6::bigint[]))
 		ORDER BY last_interacted_at DESC NULLS LAST, id DESC
 		LIMIT $3
 		OFFSET $4
@@ -90,6 +91,8 @@ func (ts *TutorStudentStorage) GetTutorStudents(
 		getTutorStudents.InteractedWithinDays,
 		getTutorStudents.Limit,
 		offset,
+		getTutorStudents.Search,
+		getTutorStudents.StudentIDs,
 	)
 	if err != nil {
 		return nil, 0, fmt.Errorf("get tutor students: %w", err)
@@ -111,7 +114,11 @@ func (ts *TutorStudentStorage) GetTutorStudents(
 		tutorStudents = append(tutorStudents, oneTutorStudent)
 	}
 
-	count, err := ts.GetOneTutorStudentsCount(getTutorStudents.TutorID, getTutorStudents.InteractedWithinDays)
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read tutor students: %w", err)
+	}
+
+	count, err := ts.GetOneTutorStudentsCount(getTutorStudents)
 	if err != nil {
 		return nil, 0, fmt.Errorf("get students (get count): %w", err)
 	}
@@ -141,7 +148,7 @@ func (ts *TutorStudentStorage) UpdateLastInteracted(tutorID, studentID int64) er
 	return nil
 }
 
-func (ts *TutorStudentStorage) GetOneTutorStudentsCount(tutorID int64, interactedWithinDays *int64) (int64, error) {
+func (ts *TutorStudentStorage) GetOneTutorStudentsCount(request dto.GetTutorStudents) (int64, error) {
 	var count int64
 	countQuery := `
 		SELECT COUNT(*)
@@ -150,13 +157,16 @@ func (ts *TutorStudentStorage) GetOneTutorStudentsCount(tutorID int64, interacte
 	      $2::bigint IS NULL
 	      OR last_interacted_at >= now() - ($2 * INTERVAL '1 day')
 	  	)
+		  AND ($3 = '' OR student_id = ANY($4::bigint[]))
 	`
 
 	err := ts.conn.QueryRow(
 		context.Background(),
 		countQuery,
-		tutorID,
-		interactedWithinDays,
+		request.TutorID,
+		request.InteractedWithinDays,
+		request.Search,
+		request.StudentIDs,
 	).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("get one tutor students count: %w", err)
