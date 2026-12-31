@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { LoaderCircle, Mic, Paperclip, Square, X } from "lucide-react"
+import { LoaderCircle, Paperclip, X } from "lucide-react"
 import { practiceApi, type Draft } from "@/entities/practice/api"
 import { getMediaObjectUrl } from "@/shared/lib/mediaObjectUrl"
+import { Recorder } from "./Recorder"
 import { Button } from "@/shared/ui/button"
 
 type Props = {
@@ -15,91 +16,52 @@ type Props = {
 
 export function AnswerFiles({ audio, draft, attach, remove, pending }: Props) {
     const { t } = useTranslation()
+    const [progress, setProgress] = useState({ name: "", percent: 0 })
     const [busy, setBusy] = useState(false)
-    const [requesting, setRequesting] = useState(false)
-    const requestId = useRef(0)
+    const [failed, setFailed] = useState<File[]>([])
     const [recording, setRecording] = useState(false)
-    const [error, setError] = useState("")
-    const recorder = useRef<MediaRecorder | null>(null)
+    const root = useRef<HTMLDivElement>(null)
     const mounted = useRef(true)
     useEffect(() => {
         mounted.current = true
         return () => {
             mounted.current = false
-            const current = recorder.current
-            if (current) {
-                current.onstop = null
-                current.stream.getTracks().forEach((track) => track.stop())
-            }
         }
     }, [])
-    async function upload(files: File[]) {
-        setError("")
+    async function upload(files: File[], retry = false) {
+        if (!files.length) return
+        if (retry) setFailed((prev) => prev.filter((f) => f !== files[0]))
+        else pending(files.length)
         setBusy(true)
-        pending(1)
-        try {
-            const ids = await practiceApi.upload(files)
-            if (mounted.current)
-                attach(
-                    ids,
-                    files.map((file) => file.name),
+        for (const file of files) {
+            try {
+                setProgress({ name: file.name, percent: 0 })
+                const ids = await practiceApi.upload([file], (percent) =>
+                    setProgress({ name: file.name, percent }),
                 )
-        } catch {
-            setError("attempt.uploadFail")
-        } finally {
-            setBusy(false)
-            pending(-1)
-        }
-    }
-    function cancelRequest() {
-        requestId.current++
-        setRequesting(false)
-        pending(-1)
-    }
-    async function record() {
-        setError("")
-        setRequesting(true)
-        const id = ++requestId.current
-        pending(1)
-        let stream: MediaStream | undefined
-        try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-            if (!mounted.current || id !== requestId.current) {
-                stream.getTracks().forEach((track) => track.stop())
-                return
-            }
-            const current = new MediaRecorder(stream)
-            recorder.current = current
-            const chunks: Blob[] = []
-            current.ondataavailable = (e) => {
-                if (e.data.size) chunks.push(e.data)
-            }
-            current.onstop = () => {
-                current.stream.getTracks().forEach((track) => track.stop())
-                recorder.current = null
+                if (!mounted.current) return
+                attach(ids, [file.name])
                 pending(-1)
-                setRecording(false)
-                if (!chunks.length) {
-                    setError("attempt.micFail")
-                    return
-                }
-                const format = current.mimeType.split(";")[0] || chunks[0].type
-                const ext = format.includes("mp4") ? "m4a" : format.includes("ogg") ? "ogg" : "webm"
-                void upload([new File(chunks, "audio." + ext, { type: format })])
+            } catch {
+                if (mounted.current) setFailed((prev) => [...prev, file])
             }
-            current.start()
-            setRecording(true)
-        } catch {
-            stream?.getTracks().forEach((track) => track.stop())
-            if (id !== requestId.current || !mounted.current) return
-            pending(-1)
-            setError("attempt.micFail")
-        } finally {
-            if (mounted.current && id === requestId.current) setRequesting(false)
         }
+        setBusy(false)
     }
+    useEffect(() => {
+        const section = root.current?.closest("section")
+        if (!section || audio || busy) return
+        function paste(event: ClipboardEvent) {
+            const files = Array.from(event.clipboardData?.files ?? [])
+            if (!files.length || root.current?.closest("fieldset:disabled")) return
+            event.preventDefault()
+            void upload(files)
+        }
+        section.addEventListener("paste", paste)
+        return () => section.removeEventListener("paste", paste)
+    })
     return (
-        <div className="space-y-2">
+        <div ref={root} className="space-y-2">
             {draft?.media_object_ids.map((id, index) => {
                 const url = getMediaObjectUrl(id) ?? undefined
                 const label = draft.answer.filenames?.[index] ?? t("practice.file") + " " + (index + 1)
@@ -135,40 +97,30 @@ export function AnswerFiles({ audio, draft, attach, remove, pending }: Props) {
                 )
             })}
             <div className="flex flex-wrap items-center gap-3">
-                {requesting && (
-                    <>
-                        <span className="text-sm text-muted-foreground">{t("attempt.requestMic")}</span>
-                        <Button variant="outline" size="sm" onClick={cancelRequest}>
-                            {t("practice.cancel")}
-                        </Button>
-                    </>
-                )}
-                {audio && !requesting && typeof MediaRecorder !== "undefined" && (
-                    <Button
-                        size="sm"
-                        disabled={busy}
-                        variant={recording ? "destructive" : "outline"}
-                        onClick={() => (recording ? recorder.current?.stop() : record())}
-                    >
-                        {recording ? <Square /> : <Mic />}
-                        {t(recording ? "attempt.stop" : "attempt.record")}
-                    </Button>
+                {audio && (
+                    <Recorder
+                        busy={busy}
+                        pending={(delta) => {
+                            pending(delta)
+                            setRecording(delta > 0)
+                        }}
+                        onFile={(file) => void upload([file])}
+                    />
                 )}
                 {busy ? (
                     <span className="flex items-center gap-2 text-sm">
                         <LoaderCircle className="size-4 animate-spin" />
-                        {t("practice.saving")}
+                        <span className="max-w-40 truncate">{progress.name}</span> {progress.percent}%
                     </span>
                 ) : (
-                    !recording &&
-                    !requesting && (
+                    !recording && (
                         <label className="inline-flex cursor-pointer items-center gap-2 rounded py-1 text-sm font-medium text-accent-foreground hover:underline focus-within:ring">
                             <Paperclip className="size-4" />
                             {t(audio ? "attempt.audioFile" : "practice.attach")}
                             <input
                                 className="sr-only"
                                 type="file"
-                                multiple
+                                multiple={!audio}
                                 accept={audio ? "audio/*" : undefined}
                                 onChange={(event) => {
                                     const files = Array.from(event.target.files ?? [])
@@ -179,12 +131,37 @@ export function AnswerFiles({ audio, draft, attach, remove, pending }: Props) {
                         </label>
                     )
                 )}
+
+                {!audio && <span className="text-xs text-muted-foreground">{t("exercise.paste")}</span>}
             </div>
-            {error && (
-                <p role="alert" className="text-sm text-destructive">
-                    {t(error)}
-                </p>
-            )}
+            {failed.map((file, i) => (
+                <div role="alert" key={i} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate text-destructive" title={file.name}>
+                        {t("attempt.uploadFail")} · {file.name}
+                    </span>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void upload([file], true)}
+                    >
+                        {t("attempt.retry")}
+                    </Button>
+                    <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={t("practice.delete") + " " + file.name}
+                        onClick={() => {
+                            pending(-1)
+                            setFailed((prev) => prev.filter((_, index) => index !== i))
+                        }}
+                    >
+                        <X />
+                    </Button>
+                </div>
+            ))}
         </div>
     )
 }

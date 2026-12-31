@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Check, Paperclip } from "lucide-react"
+import { Check } from "lucide-react"
 import { mediaIDs, type Answer, type Attempt, type Draft, type Item } from "@/entities/practice/api"
 import { complete, focusQuestion, hasAnswer } from "@/entities/practice/questions"
-import { getMediaObjectUrl } from "@/shared/lib/mediaObjectUrl"
+import { PromptFile } from "./Attachments"
 import { cn } from "@/shared/lib/utils"
 import { QuestionView } from "./QuestionView"
 import { QuestionIcon } from "./QuestionType"
@@ -54,7 +54,9 @@ type Props = {
     onAnswer?: (id: number, answer: Answer) => void
     renderExtra: (item: Item) => ReactNode
     children?: ReactNode
+    attemptId?: number
     review?: Attempt
+    grading?: { done: number; total: number; scores: Record<number, { score: number | null }> }
 }
 
 export function AttemptLayout({
@@ -66,14 +68,16 @@ export function AttemptLayout({
     onAnswer,
     renderExtra,
     children,
+    attemptId,
     review,
+    grading,
 }: Props) {
     const { t } = useTranslation()
     const { active, jump } = useActiveQuestion(items)
     const questions = items.filter((item) => item.type !== "THEORY")
-    const total = questions.length
+    const total = grading?.total ?? questions.length
     const scores = new Map(review?.answers?.map((row) => [row.practice_item_id, row.score]))
-    const done = questions.filter((item) => complete(item, answers[item.id])).length
+    const done = grading?.done ?? questions.filter((item) => complete(item, answers[item.id])).length
     const rail = useRef<HTMLDivElement>(null)
     useEffect(() => {
         window.scrollTo(0, 0)
@@ -93,8 +97,15 @@ export function AttemptLayout({
                 <div className="flex items-center justify-between gap-2 text-sm">
                     <span className="font-medium tabular-nums">
                         {total
-                            ? t(review ? "attempt.answerCount" : "attempt.progress", { done, total })
-                            : t("practice.THEORY")}
+                            ? t(
+                                  grading
+                                      ? "review.progress"
+                                      : review
+                                        ? "attempt.answerCount"
+                                        : "attempt.progress",
+                                  { done, total },
+                              )
+                            : t(grading ? "review.noScores" : "practice.THEORY")}
                     </span>
                     {timer}
                 </div>
@@ -112,7 +123,11 @@ export function AttemptLayout({
                 >
                     {items.map((item, index) => {
                         const theory = item.type === "THEORY"
-                        const answered = !theory && complete(item, answers[item.id])
+                        const answered =
+                            !theory &&
+                            (grading
+                                ? grading.scores[item.id]?.score != null
+                                : complete(item, answers[item.id]))
                         return (
                             <button
                                 key={item.id}
@@ -121,7 +136,9 @@ export function AttemptLayout({
                                 aria-label={
                                     theory
                                         ? index + 1 + ". " + t("practice.THEORY")
-                                        : t("attempt.task", { n: index + 1 }) + " · " + t("practice." + item.type)
+                                        : t("attempt.task", { n: index + 1 }) +
+                                          " · " +
+                                          t("practice." + item.type)
                                 }
                                 title={String(item.content.text ?? "")}
                                 onClick={() => jump(item.id)}
@@ -154,7 +171,7 @@ export function AttemptLayout({
                     const draft = answers[item.id]
                     const n = index + 1
                     const theory = item.type === "THEORY"
-                    const score = scores.get(item.id)
+                    const score = grading ? grading.scores[item.id]?.score : scores.get(item.id)
                     const skipped = !theory && review && !hasAnswer(draft)
                     const points =
                         score != null && item.max_score != null
@@ -171,6 +188,7 @@ export function AttemptLayout({
                             key={item.id}
                             id={"task-" + item.id}
                             className={cn(
+                                grading && "max-xl:scroll-mt-[17rem]",
                                 "scroll-mt-[13.5rem] space-y-4 rounded-xl border p-4 outline-none sm:p-5 lg:scroll-mt-40 xl:scroll-mt-6",
                                 theory && "bg-surface-2",
                             )}
@@ -183,11 +201,14 @@ export function AttemptLayout({
                                 <h2 className="min-w-0 flex-1 font-medium">{t("practice." + item.type)}</h2>
                                 {!theory && points && (
                                     <span className="ml-auto shrink-0 text-[13px] text-muted-foreground">
-                                        {review && score == null ? t("attempt.maxPoints", { points }) : points}
+                                        {review && score == null
+                                            ? t("attempt.maxPoints", { points })
+                                            : points}
                                     </span>
                                 )}
                             </header>
                             <QuestionView
+                                seed={(attemptId ?? review?.id ?? 0) * 7919 + item.id}
                                 kind={item.type}
                                 content={item.content}
                                 preview={!review}
@@ -195,18 +216,11 @@ export function AttemptLayout({
                                 answer={draft?.answer}
                                 onAnswer={onAnswer && ((answer) => onAnswer(item.id, answer))}
                             />
-                            {skipped && <p className="text-sm text-muted-foreground">{t("attempt.skipped")}</p>}
+                            {skipped && (
+                                <p className="text-sm text-muted-foreground">{t("attempt.skipped")}</p>
+                            )}
                             {mediaIDs(item).map((id, i) => (
-                                <a
-                                    className="inline-flex items-center gap-1.5 pr-3 text-sm text-accent-foreground hover:underline"
-                                    key={id}
-                                    href={getMediaObjectUrl(id) ?? undefined}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Paperclip className="size-4" />
-                                    {t("practice.file")} {i + 1}
-                                </a>
+                                <PromptFile key={id} id={id} index={i} />
                             ))}
                             {renderExtra(item)}
                         </section>

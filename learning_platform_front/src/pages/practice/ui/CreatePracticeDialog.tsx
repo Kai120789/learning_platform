@@ -40,11 +40,14 @@ export function CreatePracticeDialog({
                     className="space-y-4"
                     onSubmit={async (e) => {
                         e.preventDefault()
-                        if (!title.trim() || busy) return
+                        if ((initial && !title.trim()) || busy) return
                         setBusy(true)
                         setFailed(false)
                         try {
-                            await save({ title: title.trim(), description: description.trim() })
+                            await save({
+                                title: title.trim() || t("exercise.untitled"),
+                                description: description.trim(),
+                            })
                             close()
                         } catch {
                             setFailed(true)
@@ -60,7 +63,7 @@ export function CreatePracticeDialog({
                             autoComplete="off"
                             placeholder={t("practice.titleExample")}
                             className="font-normal"
-                            required
+                            required={!!initial}
                             maxLength={255}
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
@@ -92,8 +95,14 @@ export function CreatePracticeDialog({
                         <Button type="button" disabled={busy} variant="outline" onClick={close}>
                             {t("practice.cancel")}
                         </Button>
-                        <Button type="submit" disabled={busy || !title.trim()}>
-                            {t(initial ? "practice.save" : "practice.create")}
+                        <Button type="submit" disabled={busy || (!!initial && !title.trim())}>
+                            {t(
+                                initial
+                                    ? "practice.save"
+                                    : title.trim()
+                                      ? "practice.create"
+                                      : "exercise.draft",
+                            )}
                         </Button>
                     </div>
                 </form>

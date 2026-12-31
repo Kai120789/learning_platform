@@ -1,3 +1,4 @@
+import { FormulaTools } from "./Formula"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { TextCursorInput, Eye, RotateCcw, LoaderCircle } from "lucide-react"
@@ -33,7 +34,7 @@ export function ItemEditor({
     started: boolean
     checkAttempts: () => void
     close: () => void
-    reload: () => void
+    reload: (created?: Item) => void
 }) {
     const { t } = useTranslation()
     const initial = item?.content ?? {}
@@ -64,6 +65,7 @@ export function ItemEditor({
     const prompt = useRef<HTMLTextAreaElement>(null)
     const [ids, setIDs] = useState(item ? mediaIDs(item) : [])
     const [files, setFiles] = useState<File[]>([])
+    const [recording, setRecording] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState("")
     const choice = kind === "SELECT_ONE" || kind === "SELECT_MANY"
@@ -147,7 +149,7 @@ export function ItemEditor({
 
     async function submit(e: React.FormEvent) {
         e.preventDefault()
-        if (busy || started) return
+        if (busy || started || recording) return
         if (!text.trim()) {
             prompt.current?.focus()
             setError("missingText")
@@ -180,10 +182,17 @@ export function ItemEditor({
                 return
             }
         }
-        const content: Record<string, unknown> = { ...(item?.type === kind ? initial : {}), text: text.trim() }
+        const content: Record<string, unknown> = {
+            ...(item?.type === kind ? initial : {}),
+            text: text.trim(),
+        }
         if (list) content.options = options.map((x) => x.trim())
         if (choice) content.correct = correct
-        if (single) content.answer = kind === "NUMBER_INPUT" && answer !== "" ? Number(answer) : answer.trim()
+        if (single)
+            content.answer =
+                kind === "NUMBER_INPUT" && answer.trim()
+                    ? Number(answer.trim().replace(",", "."))
+                    : answer.trim()
         if (gap) Object.assign(content, gapContent(gaps, select))
         if (match) content.pairs = pairs.map((row) => row.map((x) => x.trim()))
         setError("")
@@ -201,7 +210,7 @@ export function ItemEditor({
             }
         }
         try {
-            await practiceApi.saveItem(path, item?.id, {
+            const result = await practiceApi.saveItem(path, item?.id, {
                 type: kind,
                 grading_type: grade,
                 max_score: grade === "NONE" || !score ? null : Number(score),
@@ -209,7 +218,7 @@ export function ItemEditor({
                 media_object_ids: media,
             })
             close()
-            reload()
+            reload(item ? undefined : result.data)
         } catch {
             setError("failure")
             checkAttempts()
@@ -246,7 +255,10 @@ export function ItemEditor({
                                     onChange={(next) => {
                                         setKind(next)
                                         setGrade(defaultGrade(next))
-                                        if (next === "NUMBER_INPUT" && !Number.isFinite(Number(answer)))
+                                        if (
+                                            next === "NUMBER_INPUT" &&
+                                            !Number.isFinite(Number(answer.replace(",", ".")))
+                                        )
                                             setAnswer("")
                                         if (next === "SELECT_ONE") setCorrect(correct.slice(0, 1))
                                         setError("")
@@ -303,6 +315,38 @@ export function ItemEditor({
                                     onChange={(e) => editText(e.target.value, e.target.selectionStart)}
                                     placeholder={t(gap ? "practice.gapSample" : "practice.promptHint")}
                                 />
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <FormulaTools target={prompt} update={editText} />
+                                    {gap && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            type="button"
+                                            onClick={() => {
+                                                const lines = text.split("\n")
+                                                const numbered = lines
+                                                    .filter((line) => line.trim())
+                                                    .every((line) => /^\d+[.)]\s+/.test(line))
+                                                let index = 0
+                                                setText(
+                                                    lines
+                                                        .map((line) =>
+                                                            !line.trim()
+                                                                ? line
+                                                                : numbered
+                                                                  ? line.replace(/^\d+[.)]\s+/, "")
+                                                                  : ++index +
+                                                                    ". " +
+                                                                    line.replace(/^\d+[.)]\s+/, ""),
+                                                        )
+                                                        .join("\n"),
+                                                )
+                                            }}
+                                        >
+                                            {t("exercise.number")}
+                                        </Button>
+                                    )}
+                                </div>
                                 {gap && (
                                     <p className="text-[13px] leading-5 text-muted-foreground">
                                         {t("practice.gapHelp")}
@@ -340,9 +384,16 @@ export function ItemEditor({
                                     {t("practice.correct")}
                                     <Input
                                         required={grade === "AUTO"}
-                                        type={kind === "NUMBER_INPUT" ? "number" : "text"}
-                                        pattern=".*\S.*"
-                                        step="any"
+                                        type="text"
+                                        inputMode={kind === "NUMBER_INPUT" ? "decimal" : undefined}
+                                        pattern={
+                                            kind === "NUMBER_INPUT"
+                                                ? String.raw`[+\-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)`
+                                                : String.raw`.*\S.*`
+                                        }
+                                        title={
+                                            kind === "NUMBER_INPUT" ? t("exercise.numberFormat") : undefined
+                                        }
                                         value={answer}
                                         onChange={(e) => setAnswer(e.target.value)}
                                     />
@@ -351,11 +402,20 @@ export function ItemEditor({
                             {kind === "RATING" && (
                                 <p className="text-muted-foreground">{t("practice.ratingHint")}</p>
                             )}
-                            <Attachments ids={ids} files={files} setFiles={setFiles} setIDs={setIDs} />
+                            <Attachments
+                                recording={setRecording}
+                                ids={ids}
+                                files={files}
+                                setFiles={setFiles}
+                                setIDs={setIDs}
+                            />
                         </fieldset>
                     </form>
                     <aside
-                        className={cn("min-w-0 lg:bg-muted/50 lg:border-l", showPreview && "max-lg:bg-muted/50")}
+                        className={cn(
+                            "min-w-0 lg:bg-muted/50 lg:border-l",
+                            showPreview && "max-lg:bg-muted/50",
+                        )}
                     >
                         <div className="space-y-5 lg:sticky lg:top-0 lg:p-6">
                             <div className={cn("space-y-2 max-lg:p-5", !showPreview && "max-lg:hidden")}>
@@ -404,7 +464,8 @@ export function ItemEditor({
                                                 >
                                                     {(["AUTO", "MANUAL", "NONE"] as const)
                                                         .filter(
-                                                            (v) => v !== "AUTO" || defaultGrade(kind) === "AUTO",
+                                                            (v) =>
+                                                                v !== "AUTO" || defaultGrade(kind) === "AUTO",
                                                         )
                                                         .map((v) => (
                                                             <option key={v} value={v}>
@@ -428,6 +489,11 @@ export function ItemEditor({
                                         </div>
                                     )}
                                 </fieldset>
+                                {kind !== "THEORY" && (
+                                    <p className="mt-2 text-[13px] leading-5 text-muted-foreground">
+                                        {t("exercise.grade" + grade)}
+                                    </p>
+                                )}
                             </div>
                         </div>
                     </aside>
@@ -469,7 +535,7 @@ export function ItemEditor({
                         type="submit"
                         className={showPreview ? "max-lg:hidden" : ""}
                         form="question-editor"
-                        disabled={busy || started}
+                        disabled={busy || started || recording}
                     >
                         {busy && <LoaderCircle className="motion-safe:animate-spin" />}
                         {t(busy ? "practice.saving" : "practice.save")}

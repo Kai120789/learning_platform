@@ -1,3 +1,8 @@
+import { MathText } from "./Formula"
+import type { ReactNode } from "react"
+import type { Annotation } from "@/entities/practice/api"
+import type { Mark } from "@/entities/practice/useReview"
+import { ReviewPhoto } from "./ReviewPhoto"
 import { useTranslation } from "react-i18next"
 import { CheckCircle2, Info, MessageSquareText, Paperclip } from "lucide-react"
 import type { Answer, Attempt, Item } from "@/entities/practice/api"
@@ -11,9 +16,11 @@ type Props = {
     attempt: Attempt
     prompts?: Item[] | null
     tutor?: boolean
+    showKeys?: boolean
+    controls?: ReactNode
 }
 
-export function AttemptReview({ attempt: data, prompts, tutor }: Props) {
+export function AttemptReview({ attempt: data, prompts, tutor, showKeys, controls }: Props) {
     const items = orderQuestions(prompts, data)
     const entries = new Map(data.answers?.map((row) => [row.practice_item_id, row]))
     return (
@@ -24,8 +31,12 @@ export function AttemptReview({ attempt: data, prompts, tutor }: Props) {
                     items={items}
                     answers={initialAnswers(data)}
                     review={data}
+                    controls={controls}
                     renderExtra={(item) => (
-                        <Feedback entry={entries.get(item.id)} audio={item.type === "AUDIO_ANSWER"} />
+                        <>
+                            <AnswerKey item={item} showOrder={tutor || showKeys} />
+                            <Feedback entry={entries.get(item.id)} audio={item.type === "AUDIO_ANSWER"} />
+                        </>
                     )}
                 />
             ) : (
@@ -50,7 +61,43 @@ function ReviewComment({ text }: { text: string }) {
     )
 }
 
-function Feedback({ entry, audio }: { entry?: Entry; audio?: boolean }) {
+export function AnswerKey({ item, showOrder }: { item: Item; showOrder?: boolean }) {
+    const { t } = useTranslation()
+    const { correct, options, answer, pairs } = item.content
+    let values: string[] = []
+    if (Array.isArray(correct) && Array.isArray(options))
+        values = correct.map((i) => options[i]).filter(Boolean)
+    else if (item.type === "ORDERING" && Array.isArray(options) && showOrder) values = options.map(String)
+    else if (item.type !== "FILL_GAPS_SELECT" && Array.isArray(pairs))
+        values = pairs.map((pair) => (item.type === "MATCHING" ? pair.join(" – ") : pair[0]))
+    else if (answer != null && String(answer).trim()) values = [String(answer)]
+    if (!values.length) return null
+    return (
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm [overflow-wrap:anywhere]">
+            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="size-4" />
+                {t("practice.correct")}
+            </span>
+            <span>
+                <MathText text={values.join(" · ")} />
+            </span>
+        </div>
+    )
+}
+
+export function Feedback({
+    entry,
+    audio,
+    mark,
+    change,
+    message,
+}: {
+    entry?: Entry
+    audio?: boolean
+    mark?: Mark
+    change?: (objects: Annotation[], id: number, delay?: boolean) => void
+    message?: string
+}) {
     const { t } = useTranslation()
     if (!entry) return null
     return (
@@ -58,8 +105,29 @@ function Feedback({ entry, audio }: { entry?: Entry; audio?: boolean }) {
             {entry.practice_attempt_answer_medias?.map((file, i) => {
                 const url = getMediaObjectUrl(file.media_object_id) ?? undefined
                 const name = entry.answer?.filenames?.[i] || t("practice.file") + " " + (i + 1)
+                const annotations =
+                    mark?.media_reviews.find((media) => media.practice_attempt_answer_media_id === file.id)
+                        ?.annotations ?? file.annotations
+                const image =
+                    annotations ||
+                    /\.(png|jpe?g|jfif|webp|avif|gif|bmp|heic|svg)(\?|$)/i.test(
+                        name + "?" + file.media_object_id,
+                    )
                 return (
                     <div key={file.media_object_id} className="space-y-2 text-sm [overflow-wrap:anywhere]">
+                        {image && url && (
+                            <ReviewPhoto
+                                url={url}
+                                name={name}
+                                objects={annotations?.objects ?? []}
+                                change={
+                                    change && file.id
+                                        ? (obj, delay) => change(obj, file.id, delay)
+                                        : undefined
+                                }
+                                message={message}
+                            />
+                        )}
                         {audio && url && (
                             <audio
                                 controls
@@ -81,7 +149,7 @@ function Feedback({ entry, audio }: { entry?: Entry; audio?: boolean }) {
                     </div>
                 )
             })}
-            {entry.review_comment && <ReviewComment text={entry.review_comment} />}
+            {!mark && entry.review_comment && <ReviewComment text={entry.review_comment} />}
         </>
     )
 }

@@ -97,7 +97,8 @@ export function PracticeOptions({ row, reload }: { row: Practice; reload: () => 
                                         <p className="text-destructive">{t("practice.invalidTime")}</p>
                                     ) : (
                                         <p className="text-xs text-muted-foreground">
-                                            {t("practice.zone")} {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                                            {t("practice.zone")}{" "}
+                                            {Intl.DateTimeFormat().resolvedOptions().timeZone}
                                         </p>
                                     )}
                                 </>
@@ -114,7 +115,9 @@ export function PracticeOptions({ row, reload }: { row: Practice; reload: () => 
                                                 onChange={(e) =>
                                                     setSettings({
                                                         ...settings,
-                                                        [field]: e.target.value ? Number(e.target.value) : null,
+                                                        [field]: e.target.value
+                                                            ? Number(e.target.value)
+                                                            : null,
                                                     })
                                                 }
                                             />
@@ -122,7 +125,10 @@ export function PracticeOptions({ row, reload }: { row: Practice; reload: () => 
                                     ))}
                                     {(["shuffle_questions", "show_result", "show_answers"] as const).map(
                                         (field) => (
-                                            <label key={field} className="flex items-center justify-between gap-3">
+                                            <label
+                                                key={field}
+                                                className="flex items-center justify-between gap-3"
+                                            >
                                                 {t("practice." + field)}
                                                 <Switch
                                                     checked={settings[field]}
@@ -133,6 +139,17 @@ export function PracticeOptions({ row, reload }: { row: Practice; reload: () => 
                                             </label>
                                         ),
                                     )}
+                                    <p className="rounded-lg bg-surface-2 p-3 text-sm text-muted-foreground">
+                                        {t(
+                                            settings.show_result
+                                                ? settings.show_answers
+                                                    ? "exercise.previewBoth"
+                                                    : "exercise.previewResult"
+                                                : settings.show_answers
+                                                  ? "exercise.previewKeys"
+                                                  : "exercise.previewNone",
+                                        )}
+                                    </p>
                                 </>
                             )}
                             {failed && (

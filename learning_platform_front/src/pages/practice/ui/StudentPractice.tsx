@@ -79,7 +79,10 @@ function Overview({ id }: { id: number }) {
             .map((value) => (value ? Date.parse(value) : 0))
             .filter((time) => time > now)
         if (!next.length) return
-        const timer = window.setTimeout(() => setNow(Date.now()), Math.min(2147483647, Math.min(...next) - now))
+        const timer = window.setTimeout(
+            () => setNow(Date.now()),
+            Math.min(2147483647, Math.min(...next) - now),
+        )
         return () => window.clearTimeout(timer)
     }, [expires, row, now])
     if (preview.loading || history.loading) return <ListSkeleton />
@@ -298,7 +301,11 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
                     </>
                 }
             />
-            <AttemptReview attempt={data} prompts={prompts} />
+            <AttemptReview
+                attempt={data}
+                prompts={prompts}
+                showKeys={data.status === "CHECKED" && practice?.practice_settings?.show_answers}
+            />
         </>
     )
 }

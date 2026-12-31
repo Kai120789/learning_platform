@@ -1,16 +1,18 @@
 import { Fragment, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowDown, ArrowUp, Check, ChevronDown, Circle, GripVertical, Mic, Square } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, ChevronDown, Circle, GripVertical, Mic, Square, Star } from "lucide-react"
 import type { Answer, Kind } from "@/entities/practice/api"
 import { ReorderHandle } from "./ReorderHandle"
 import { isGap, marker, moveEntry, readGaps, readPairs } from "@/entities/practice/questions"
 import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
-import { NativeSelect } from "@/shared/ui/NativeSelect"
+import { Pairing } from "./Pairing"
+import { MathText } from "./Formula"
 import { Textarea } from "@/shared/ui/Textarea"
 
 type Props = {
+    seed?: number
     className?: string
     kind: Kind
     content: Record<string, unknown>
@@ -41,15 +43,35 @@ function GapText({ kind, content, preview, readOnly, activeGap, onGapFocus, answ
                     const row = Array.isArray(content.gapOptions)
                         ? (content.gapOptions[i] as string[])
                         : gaps[i]
+                    const key =
+                        readOnly && kind === "FILL_GAPS_SELECT" && Array.isArray(content.pairs)
+                            ? content.pairs[i]?.[0]
+                            : undefined
                     const number = t("practice.gap") + " " + (i + 1)
                     const options = row?.filter((v) => v.trim()).sort((a, b) => a.localeCompare(b))
                     return (
                         <Fragment key={i}>
-                            {part}
+                            <MathText text={part} />
                             {row &&
                                 (!preview ? (
-                                    <span className="mx-1 inline-block max-w-[calc(100%-0.5rem)] rounded-lg bg-accent px-2.5 py-1 align-middle text-sm font-medium text-accent-foreground">
-                                        {readOnly ? answer?.gaps?.[i] || "___" : row[0] || number}
+                                    <span
+                                        className={cn(
+                                            "mx-1 inline-block max-w-[calc(100%-0.5rem)] rounded-lg bg-accent px-2.5 py-1 align-middle text-sm font-medium text-accent-foreground",
+                                            key && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+                                        )}
+                                    >
+                                        {key && key !== answer?.gaps?.[i] ? (
+                                            <>
+                                                <del className="mr-2 text-red-600 dark:text-red-300">
+                                                    {answer?.gaps?.[i] || "___"}
+                                                </del>
+                                                {key}
+                                            </>
+                                        ) : readOnly ? (
+                                            answer?.gaps?.[i] || "___"
+                                        ) : (
+                                            row[0] || number
+                                        )}
                                     </span>
                                 ) : kind === "FILL_GAPS_SELECT" ? (
                                     <span className="relative mx-1 inline-grid max-w-[calc(100%-0.5rem)] align-middle text-sm leading-5">
@@ -176,6 +198,7 @@ export function QuestionView({
     className,
     kind,
     content,
+    seed = 1,
     preview = false,
     readOnly = false,
     activeGap,
@@ -201,7 +224,10 @@ export function QuestionView({
         else if (kind === "RATING") onAnswer({ value: indices[0] })
         else onAnswer({ selected: indices, labels: indices.map((i) => options[i]) })
     }
+    const [hover, setHover] = useState(0)
+    const rating = Number(preview && !onAnswer ? selected[0] : answer?.value) || 0
     const single = kind === "SELECT_ONE"
+    const picked = (readOnly ? answer?.selected : preview ? selected : correct) ?? []
     const Mark = single ? Circle : Square
     return (
         <div className={cn("min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]", className)}>
@@ -219,7 +245,9 @@ export function QuestionView({
                     content={content}
                 />
             ) : (
-                <p className="max-w-[72ch] whitespace-pre-wrap text-[15px] leading-6">{text}</p>
+                <p className="max-w-[72ch] whitespace-pre-wrap text-[15px] leading-6">
+                    <MathText text={text} />
+                </p>
             )}
             {(single || kind === "SELECT_MANY") && (
                 <ul className={cn("grid auto-rows-fr gap-2", !preview && !readOnly && "sm:grid-cols-2")}>
@@ -264,12 +292,20 @@ export function QuestionView({
                                                 single ? "rounded-full" : "rounded",
                                             )}
                                         >
-                                            <Check className="size-3" strokeWidth={3} />
+                                            {!single && picked.includes(i) ? (
+                                                <span className="text-[11px] font-semibold">
+                                                    {picked.indexOf(i) + 1}
+                                                </span>
+                                            ) : (
+                                                <Check className="size-3" strokeWidth={3} />
+                                            )}
                                         </span>
                                     ) : (
                                         <Mark className="size-4 shrink-0 text-muted-foreground" />
                                     )}
-                                    {value || (
+                                    {value ? (
+                                        <MathText text={value} />
+                                    ) : (
                                         <span className="text-muted-foreground">
                                             {t("practice.option")} {i + 1}
                                         </span>
@@ -279,6 +315,21 @@ export function QuestionView({
                         )
                     })}
                 </ul>
+            )}
+            {preview && (single || kind === "SELECT_MANY") && picked.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                    {!single && t("exercise.selected", { n: picked.length })}
+                    <button
+                        className="cursor-pointer hover:text-accent-foreground"
+                        type="button"
+                        onClick={() => setSelected([])}
+                    >
+                        {t("exercise.clear")}
+                    </button>
+                </div>
+            )}
+            {preview && kind === "NUMBER_INPUT" && (
+                <p className="text-xs text-muted-foreground">{t("exercise.decimal")}</p>
             )}
             {kind === "ORDERING" && (
                 <Order
@@ -296,45 +347,15 @@ export function QuestionView({
                 </Button>
             )}
             {kind === "MATCHING" && (
-                <div className="space-y-2">
-                    {pairs.map(([left, right], i) => (
-                        <div key={i} className="grid grid-cols-2 items-stretch gap-2">
-                            <div className="flex items-center rounded-lg bg-muted px-3 py-2">
-                                {left || t("practice.left") + " " + (i + 1)}
-                            </div>
-                            {preview ? (
-                                <NativeSelect
-                                    aria-label={t("practice.right") + " " + (i + 1)}
-                                    {...(onAnswer
-                                        ? {
-                                              value: answer?.pairs?.[i]?.[1] ?? "",
-                                              onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
-                                                  onAnswer({
-                                                      pairs: pairs.map(([word], index) => [
-                                                          word,
-                                                          index === i
-                                                              ? e.target.value
-                                                              : (answer?.pairs?.[index]?.[1] ?? ""),
-                                                      ]),
-                                                  }),
-                                          }
-                                        : { defaultValue: "" })}
-                                >
-                                    <option disabled={!onAnswer} value="">
-                                        {t("practice.choose")}
-                                    </option>
-                                    {translations.map((v, n) => (
-                                        <option key={n}>{v}</option>
-                                    ))}
-                                </NativeSelect>
-                            ) : (
-                                <div className="flex items-center rounded-lg bg-accent px-3 py-2 text-accent-foreground">
-                                    {readOnly ? answer?.pairs?.[i]?.[1] || "…" : right}
-                                </div>
-                            )}
-                        </div>
-                    ))}
-                </div>
+                <Pairing
+                    seed={seed}
+                    pairs={pairs}
+                    words={translations}
+                    answer={answer}
+                    onAnswer={onAnswer}
+                    preview={preview}
+                    readOnly={readOnly}
+                />
             )}
             {readOnly &&
                 (kind === "TEXT_INPUT" || kind === "NUMBER_INPUT" || kind === "OPEN_ANSWER") &&
@@ -351,7 +372,7 @@ export function QuestionView({
                         autoComplete="off"
                         placeholder={t("practice.enter")}
                         inputMode={kind === "NUMBER_INPUT" ? "decimal" : undefined}
-                        type={kind === "NUMBER_INPUT" && !onAnswer ? "number" : "text"}
+                        type="text"
                         {...(onAnswer && {
                             value: String(answer?.value ?? ""),
                             onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -387,41 +408,61 @@ export function QuestionView({
                     {t("practice.audioPreview")}
                 </p>
             )}
-            {readOnly && kind === "RATING" && (
-                <div className="grid max-w-xs grid-cols-5 gap-2">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                        <span
-                            key={n}
-                            className={cn(
-                                "grid h-9 place-items-center rounded-lg border font-medium",
-                                answer?.value === n && "border-primary bg-primary text-primary-foreground",
-                            )}
-                        >
-                            {answer?.value === n && <span className="sr-only">{t("attempt.chosen")} </span>}
-                            {n}
-                        </span>
-                    ))}
-                </div>
-            )}
-            {preview && kind === "RATING" && (
-                <div className="grid max-w-xs grid-cols-5 gap-2">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                        <Button
-                            type="button"
-                            size="icon"
-                            key={n}
-                            aria-pressed={onAnswer ? answer?.value === n : selected.includes(n)}
-                            className="w-full"
-                            variant={
-                                (onAnswer ? answer?.value === n : selected.includes(n))
-                                    ? "default"
-                                    : "outline"
-                            }
-                            onClick={() => setSelected([n])}
-                        >
-                            {n}
-                        </Button>
-                    ))}
+            {kind === "RATING" && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex" onMouseLeave={() => setHover(0)}>
+                        {[1, 2, 3, 4, 5].map((n) => {
+                            const star = (
+                                <Star
+                                    className={cn(
+                                        "size-7",
+                                        n <= (hover || rating)
+                                            ? "fill-amber-400 text-amber-500"
+                                            : "text-muted-foreground/50",
+                                    )}
+                                />
+                            )
+                            return preview ? (
+                                <button
+                                    type="button"
+                                    className="grid size-10 cursor-pointer place-items-center rounded-lg hover:bg-accent"
+                                    key={n}
+                                    aria-label={n + " / 5"}
+                                    aria-pressed={rating === n}
+                                    onMouseEnter={() => setHover(n)}
+                                    onKeyDown={(e) => {
+                                        const step = (
+                                            {
+                                                ArrowRight: 1,
+                                                ArrowUp: 1,
+                                                ArrowLeft: -1,
+                                                ArrowDown: -1,
+                                            } as Record<string, number>
+                                        )[e.key]
+                                        if (!step) return
+                                        e.preventDefault()
+                                        const next = Math.min(5, Math.max(1, n + step))
+                                        setHover(0)
+                                        setSelected([next])
+                                        const stars =
+                                            e.currentTarget.parentElement?.querySelectorAll("button")
+                                        stars?.[next - 1]?.focus()
+                                    }}
+                                    onClick={() => {
+                                        setHover(0)
+                                        setSelected(rating === n ? [] : [n])
+                                    }}
+                                >
+                                    {star}
+                                </button>
+                            ) : (
+                                <span key={n} className="p-1">
+                                    {star}
+                                </span>
+                            )
+                        })}
+                    </div>
+                    <span className="num text-sm text-muted-foreground">{hover || rating || "–"} / 5</span>
                 </div>
             )}
         </div>

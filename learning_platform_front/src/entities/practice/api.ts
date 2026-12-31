@@ -37,7 +37,9 @@ export type Item = Omit<ItemInput, "media_object_ids"> & {
     practice_template_item_medias?: Attachment[] | null
 }
 export function mediaIDs(item: Item) {
-    return (item.practice_item_medias ?? item.practice_template_item_medias ?? []).map((m) => m.media_object_id)
+    return (item.practice_item_medias ?? item.practice_template_item_medias ?? []).map(
+        (m) => m.media_object_id,
+    )
 }
 export type Title = { title: string; description: string | null }
 export type Practice = Title & {
@@ -86,6 +88,24 @@ export type PendingAttempt = {
     attempt_number: number
     submitted_at: string | null
 }
+export type Annotation = {
+    id: string
+    type: "rectangle" | "ellipse" | "pencil"
+    color: string
+    comment: string
+    x: number
+    y: number
+    width: number
+    height: number
+    points?: [number, number][]
+}
+export type AnswerFile = Attachment & { id: number; annotations?: { objects: Annotation[] } }
+export type ReviewEntry = {
+    practice_item_id: number
+    score: number
+    review_comment: string
+    media_reviews: { practice_attempt_answer_media_id: number; annotations: { objects: Annotation[] } }[]
+}
 export type Attempt = {
     student_id: number | null
     checked_at: string | null
@@ -103,7 +123,7 @@ export type Attempt = {
         | (Omit<Draft, "media_object_ids"> & {
               score: number | null
               review_comment: string | null
-              practice_attempt_answer_medias: Attachment[] | null
+              practice_attempt_answer_medias: AnswerFile[] | null
           })[]
         | null
 }
@@ -146,7 +166,9 @@ export const practiceApi = {
     deadline: (id: number, student: number, new_access_end_time: string | null) =>
         $api.patch(base + "/" + id + "/student/" + student + "/deadline", { new_access_end_time }),
     addAttempts: (id: number, student: number, added_additional_attempts: number) =>
-        $api.post(base + "/" + id + "/student/" + student + "/additional-attempts", { added_additional_attempts }),
+        $api.post(base + "/" + id + "/student/" + student + "/additional-attempts", {
+            added_additional_attempts,
+        }),
     async start(id: number) {
         return (await $api.post<Session>(base + "/" + id + "/attempt")).data
     },
@@ -158,10 +180,21 @@ export const practiceApi = {
         const path = base + "/" + id + "/attempt/" + attempt + "/submit"
         return (await $api.post<Attempt>(path, { revision })).data
     },
-    async upload(files: File[]) {
+    saveReview: (path: string, answer_reviews: ReviewEntry[]) =>
+        $api.post(base + path + "/review", { answer_reviews }),
+    updateReview: (path: string, answer_reviews: ReviewEntry[], comment: string) =>
+        $api.patch(base + path + "/review", { answer_reviews, comment }),
+    completeReview: (path: string, comment: string) =>
+        $api.post(base + path + "/review/complete", { comment }),
+    returnAttempt: (path: string, comment: string) => $api.post(base + path + "/return", { comment }),
+    async upload(files: File[], progress?: (percent: number) => void) {
         const body = new FormData()
         files.forEach((file) => body.append("files", file))
-        const ids = (await $api.post<string[]>(base + "/media", body)).data
+        const ids = (
+            await $api.post<string[]>(base + "/media", body, {
+                onUploadProgress: progress ? (e) => progress(Math.round((e.progress ?? 0) * 100)) : undefined,
+            })
+        ).data
         if (!Array.isArray(ids) || ids.length !== files.length || ids.some((id) => !id))
             throw new Error("Invalid media response")
         return ids

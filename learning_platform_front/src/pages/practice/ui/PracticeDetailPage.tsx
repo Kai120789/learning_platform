@@ -1,3 +1,4 @@
+import { TemplatePicker } from "./TemplatePicker"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
@@ -17,7 +18,6 @@ import {
     ArrowUp,
     Copy,
     Files,
-    Paperclip,
     Pencil,
     Plus,
     Trash2,
@@ -35,7 +35,7 @@ import {
 } from "@/entities/practice/api"
 import { moveEntry } from "@/entities/practice/questions"
 import { usePractice } from "@/entities/practice/usePractice"
-import { getMediaObjectUrl } from "@/shared/lib/mediaObjectUrl"
+import { PromptFile } from "./Attachments"
 import { Button } from "@/shared/ui/button"
 import { buttonVariants } from "@/shared/ui/buttonVariants"
 import { useConfirm } from "@/shared/ui/confirmContext"
@@ -93,6 +93,8 @@ function Editor({ id, template }: { id: number; template: boolean }) {
     const checkAttempts = students.reload
     const [dialog, setDialog] = useState<"title" | "new" | Item | null>(null)
     const [reset, setReset] = useState(0)
+    const [insertAfter, setInsertAfter] = useState<number>()
+    const [picking, setPicking] = useState(false)
     const [preview, setPreview] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<"practice.failure" | "practice.orderNotSaved" | null>(null)
@@ -120,7 +122,8 @@ function Editor({ id, template }: { id: number; template: boolean }) {
             {t("practice.back")}
         </Link>
     )
-    if ((!row && loading) || (students.loading && students.data === undefined && !dialog)) return <ListSkeleton />
+    if ((!row && loading) || (students.loading && students.data === undefined && !dialog))
+        return <ListSkeleton />
     if (failed || !row)
         return (
             <>
@@ -190,7 +193,11 @@ function Editor({ id, template }: { id: number; template: boolean }) {
         const next = moveEntry(items, i, to)
         return run(async () => {
             setOrder({ source: row, items: next, moved: items[i].id })
-            await practiceApi.reorder(path, template, next.map((item) => item.id))
+            await practiceApi.reorder(
+                path,
+                template,
+                next.map((item) => item.id),
+            )
         })
     }
     return (
@@ -200,7 +207,9 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 documentTitle={row.title}
                 description={
                     row.description && (
-                        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{row.description}</span>
+                        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                            {row.description}
+                        </span>
                     )
                 }
                 breadcrumbs={[
@@ -226,7 +235,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                 className="max-sm:px-3"
                                 variant="outline"
                                 disabled={locked}
-                                onClick={() => copy(true)}
+                                onClick={() => setPicking(true)}
                             >
                                 <Files />
                                 {t("practice.use")}
@@ -301,7 +310,11 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                           })
                                         : t("practice.noDeadline"),
                                 ],
-                                [Repeat2, t("practice.attempts"), settings.max_attempts ?? t("practice.noLimit")],
+                                [
+                                    Repeat2,
+                                    t("practice.attempts"),
+                                    settings.max_attempts ?? t("practice.noLimit"),
+                                ],
                                 [
                                     Timer,
                                     t("practice.timer"),
@@ -333,7 +346,9 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                         order ? "pointer-events-none text-popover-foreground" : "text-destructive",
                     )}
                 >
-                    {order && <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary" />}
+                    {order && (
+                        <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary" />
+                    )}
                     {t(error ?? "practice.savingOrder")}
                     {!order && (
                         <Button
@@ -412,14 +427,16 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                     className={cn(
                                         "min-w-0 scroll-mt-32 lg:scroll-mt-16 xl:scroll-mt-6 rounded-xl border bg-card p-4 outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring sm:p-5",
                                         reorderable && "relative isolate",
-                                        order?.moved === item.id && "border-primary/60 ring-2 ring-primary/15",
+                                        order?.moved === item.id &&
+                                            "border-primary/60 ring-2 ring-primary/15",
                                     )}
                                     key={item.id}
                                 >
                                     <div
                                         className={cn(
                                             "mb-4 flex min-h-8 items-center gap-2 sm:gap-3",
-                                            reorderable && "pointer-events-none [&>button]:pointer-events-auto",
+                                            reorderable &&
+                                                "pointer-events-none [&>button]:pointer-events-auto",
                                         )}
                                     >
                                         <QuestionNumber
@@ -432,7 +449,10 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
                                             <h3 className="pointer-events-auto flex items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">
                                                 {item.type === "THEORY" && (
-                                                    <QuestionIcon kind={item.type} className="text-muted-foreground" />
+                                                    <QuestionIcon
+                                                        kind={item.type}
+                                                        className="text-muted-foreground"
+                                                    />
                                                 )}
                                                 {t("practice." + item.type)}
                                             </h3>
@@ -467,13 +487,24 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                                     <ArrowDown className="-translate-x-px" />
                                                 </Button>
                                                 <More disabled={locked} compact>
+                                                    <DropdownMenuItem
+                                                        onClick={() => {
+                                                            setInsertAfter(i)
+                                                            setDialog("new")
+                                                        }}
+                                                    >
+                                                        <Plus />
+                                                        {t("exercise.insertBelow")}
+                                                    </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => setDialog(item)}>
                                                         <Pencil />
                                                         {t("practice.edit")}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem
                                                         onClick={() =>
-                                                            run(() => practiceApi.duplicateItem(path, item.id))
+                                                            run(() =>
+                                                                practiceApi.duplicateItem(path, item.id),
+                                                            )
                                                         }
                                                     >
                                                         <Copy />
@@ -495,20 +526,15 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                                         kind={item.type}
                                         content={item.content}
                                         preview={preview}
-                                        className={reorderable ? "pointer-events-none [&>*]:pointer-events-auto [&>p]:w-fit" : undefined}
+                                        className={
+                                            reorderable
+                                                ? "pointer-events-none [&>*]:pointer-events-auto [&>p]:w-fit"
+                                                : undefined
+                                        }
                                     />
                                     <div className="mt-3 flex w-fit flex-wrap gap-3 text-sm empty:hidden">
                                         {mediaIDs(item).map((id, i) => (
-                                            <a
-                                                key={id}
-                                                href={getMediaObjectUrl(id) ?? undefined}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-accent-foreground hover:underline"
-                                            >
-                                                <Paperclip className="size-4" />
-                                                {t("practice.file")} {i + 1}
-                                            </a>
+                                            <PromptFile key={id} id={id} index={i} />
                                         ))}
                                     </div>
                                 </li>
@@ -517,6 +543,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                     </div>
                 )}
             </div>
+            {picking && <TemplatePicker row={row} items={items} close={() => setPicking(false)} />}
             {dialog === "title" ? (
                 <CreatePracticeDialog
                     heading={t("practice.edit")}
@@ -534,8 +561,35 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                         started={started}
                         checkAttempts={checkAttempts}
                         item={dialog === "new" ? undefined : dialog}
-                        close={() => setDialog(null)}
-                        reload={reload}
+                        close={() => {
+                            setInsertAfter(undefined)
+                            setDialog(null)
+                        }}
+                        reload={async (created?: Item) => {
+                            if (
+                                insertAfter === undefined ||
+                                insertAfter >= items.length - 1 ||
+                                !created?.id
+                            ) {
+                                reload()
+                                return
+                            }
+                            const next = [...items]
+                            next.splice(insertAfter + 1, 0, created)
+                            await run(async () => {
+                                setOrder({ source: row, items: next, moved: created.id })
+                                try {
+                                    await practiceApi.reorder(
+                                        path,
+                                        template,
+                                        next.map((i) => i.id),
+                                    )
+                                } catch {
+                                    setOrder(null)
+                                    setError("practice.orderNotSaved")
+                                }
+                            })
+                        }}
                     />
                 )
             )}
@@ -558,7 +612,9 @@ function More({
             <DropdownMenuTrigger
                 disabled={disabled}
                 aria-label={t("practice.more")}
-                render={<Button size={compact ? "icon-sm" : "icon"} variant={compact ? "ghost" : "outline"} />}
+                render={
+                    <Button size={compact ? "icon-sm" : "icon"} variant={compact ? "ghost" : "outline"} />
+                }
             >
                 <Ellipsis />
             </DropdownMenuTrigger>

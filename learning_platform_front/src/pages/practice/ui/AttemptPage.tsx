@@ -18,6 +18,7 @@ import { AttemptLayout } from "./AttemptLayout"
 import { AnswerFiles } from "./AnswerFiles"
 
 function Clock({ end, onFinish }: { end: string; onFinish: () => void }) {
+    const { t } = useTranslation()
     const [now, setNow] = useState(() => Date.now())
     const seconds = Math.max(0, Math.ceil((Date.parse(end) - now) / 1000))
     useEffect(() => {
@@ -34,9 +35,14 @@ function Clock({ end, onFinish }: { end: string; onFinish: () => void }) {
             role="timer"
             className={cn(
                 "inline-flex items-center gap-1.5 font-semibold tabular-nums",
-                seconds <= 120 && "text-destructive",
+                seconds <= 300 && "text-destructive",
             )}
         >
+            {seconds > 0 && seconds <= 300 && (
+                <span className="hidden text-xs xl:inline" role="status">
+                    {t("exercise.five")}
+                </span>
+            )}
             <Timer className="size-4" />
             {parts.map((v) => String(v).padStart(2, "0")).join(":")}
         </span>
@@ -56,14 +62,26 @@ export function AttemptPage({ session }: { session: Session }) {
     useEffect(() => {
         if (userId) rememberQuestions(userId, session)
     }, [userId, session])
-    const { answers, update, attach, remove, flush, save, state, uploads, setUploads, blocker } = useAnswers(
-        session,
-        expired,
-    )
+    const {
+        conflict,
+        resolve,
+        savedAt,
+        storageFailed,
+        answers,
+        update,
+        attach,
+        remove,
+        flush,
+        save,
+        state,
+        uploads,
+        setUploads,
+        blocker,
+    } = useAnswers(session, expired, userId)
     const questions = items.filter((item) => item.type !== "THEORY")
     const done = questions.filter((item) => complete(item, answers[item.id])).length
     const unsolved = questions.length - done
-    const locked = busy || expired
+    const locked = busy || expired || conflict
     const invalid = questions.find(
         (item) =>
             item.type === "NUMBER_INPUT" &&
@@ -97,7 +115,8 @@ export function AttemptPage({ session }: { session: Session }) {
             setBusy(false)
         }
     }
-    const SaveIcon = state === "error" ? CloudAlert : state === "saving" || uploads ? LoaderCircle : CloudCheck
+    const SaveIcon =
+        conflict || state === "error" ? CloudAlert : state === "saving" || uploads ? LoaderCircle : CloudCheck
     return (
         <>
             <PageHeader
@@ -109,11 +128,14 @@ export function AttemptPage({ session }: { session: Session }) {
                 ]}
             />
             <AttemptLayout
+                attemptId={attempt.id}
                 items={items}
                 answers={answers}
                 locked={locked}
                 onAnswer={update}
-                timer={attempt.expires_at && <Clock end={attempt.expires_at} onFinish={() => setExpired(true)} />}
+                timer={
+                    attempt.expires_at && <Clock end={attempt.expires_at} onFinish={() => setExpired(true)} />
+                }
                 controls={
                     <>
                         <div className="flex items-center justify-between gap-2 xl:flex-col-reverse xl:items-stretch xl:border-t xl:pt-4">
@@ -125,15 +147,50 @@ export function AttemptPage({ session }: { session: Session }) {
                                 )}
                             >
                                 <SaveIcon
-                                    className={cn("size-4 shrink-0", SaveIcon === LoaderCircle && "animate-spin")}
+                                    className={cn(
+                                        "size-4 shrink-0",
+                                        SaveIcon === LoaderCircle && "animate-spin",
+                                    )}
                                 />
-                                {t(uploads ? "attempt.uploading" : "attempt." + state)}
+                                {t(
+                                    conflict
+                                        ? "exercise.conflict"
+                                        : uploads
+                                          ? "attempt.uploading"
+                                          : "attempt." + state,
+                                )}
+                                {savedAt && !uploads && state === "saved" && (
+                                    <time className="tabular-nums">
+                                        {savedAt.toLocaleTimeString([], {
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })}
+                                    </time>
+                                )}
                             </div>
                             <Button disabled={locked || !!uploads} onClick={submit}>
                                 <Send />
                                 {t("attempt.send")}
                             </Button>
                         </div>
+                        {conflict && (
+                            <div role="alert" className="space-y-2 text-sm">
+                                <p>{t("exercise.newRevision")}</p>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button size="sm" onClick={() => resolve(false)}>
+                                        {t("exercise.server")}
+                                    </Button>
+                                    <Button size="sm" variant="outline" onClick={() => resolve(true)}>
+                                        {t("exercise.mine")}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+                        {storageFailed && state !== "saved" && (
+                            <p role="alert" className="text-sm text-destructive">
+                                {t("exercise.noStorage")}
+                            </p>
+                        )}
                         {(state === "error" || failed) && (
                             <div role="alert" className="space-y-2 text-sm">
                                 <p className="text-destructive">{t("attempt.failed")}</p>
@@ -201,7 +258,9 @@ export function AttemptPage({ session }: { session: Session }) {
                         {t(expired ? "attempt.expiredHint" : "attempt.leaveHint")}
                     </DialogDescription>
                     {expired ? (
-                        <Button onClick={() => navigate(back, { replace: true })}>{t("attempt.history")}</Button>
+                        <Button onClick={() => navigate(back, { replace: true })}>
+                            {t("attempt.history")}
+                        </Button>
                     ) : (
                         <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="outline" onClick={() => blocker.reset?.()}>

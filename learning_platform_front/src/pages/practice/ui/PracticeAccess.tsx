@@ -2,7 +2,16 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 import { format } from "date-fns"
-import { CalendarClock, ChevronLeft, Plus, Search, UserRoundMinus, UserRoundPlus, Users, X } from "lucide-react"
+import {
+    CalendarClock,
+    ChevronLeft,
+    Plus,
+    Search,
+    UserRoundMinus,
+    UserRoundPlus,
+    Users,
+    X,
+} from "lucide-react"
 import { practiceApi, type Access, type Practice } from "@/entities/practice/api"
 import { accessDirectory } from "@/entities/practice/access"
 import { cn } from "@/shared/lib/utils"
@@ -41,7 +50,8 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
     const [error, setError] = useState(false)
     const [adding, setAdding] = useState(false)
     const [query, setQuery] = useState("")
-    const [group, setGroup] = useState<number>()
+    const [groups, setGroups] = useState<number[]>([])
+    const [onlyRecipients, setOnlyRecipients] = useState(false)
     const [selected, setSelected] = useState<number[]>([])
     const [edit, setEdit] = useState<Edit>()
     const [value, setValue] = useState("")
@@ -62,7 +72,8 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
         setAdding(next)
         setQuery("")
         setSelected([])
-        setGroup(undefined)
+        setGroups([])
+        setOnlyRecipients(false)
         setEdit(undefined)
         setError(false)
     }
@@ -75,11 +86,13 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
     const names = new Map(data?.students.map((u) => [u.id, u.name + " " + u.surname]))
     const name = (id: number) => names.get(id) ?? t("access.unknown", { id })
     const granted = new Map(data?.access.map((a) => [a.student_id, a]))
-    const members = data?.groups.find((g) => g.id === group)?.users ?? []
+    const members = data?.groups.filter((g) => groups.includes(g.id)).flatMap((g) => g.users ?? []) ?? []
     const inGroup = new Set(members.map((u) => u.id))
     const recipients = new Set([...selected, ...inGroup].filter((id) => !granted.has(id)))
     const ids = adding ? [...names.keys()] : [...granted.keys()]
-    const filtered = ids.filter((id) => name(id).toLowerCase().includes(query.trim().toLowerCase()))
+    const filtered = ids
+        .filter((id) => !onlyRecipients || recipients.has(id))
+        .filter((id) => name(id).toLowerCase().includes(query.trim().toLowerCase()))
     const max = row.practice_settings?.max_attempts
     function openEdit(student: Access, field: Edit["field"]) {
         setError(false)
@@ -108,7 +121,7 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
         setBusy(true)
         setError(false)
         try {
-            if (adding) await practiceApi.grant(row.id, selected, group)
+            if (adding) await practiceApi.grant(row.id, [...recipients])
             else if (!edit) await practiceApi.revoke(row.id, selected)
             else if (edit.field === "deadline")
                 await practiceApi.deadline(
@@ -231,20 +244,52 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                         {adding && (
                             <>
                                 <NativeSelect
+                                    disabled={busy}
                                     aria-label={t("access.group")}
-                                    value={group ?? ""}
-                                    onChange={(e) => setGroup(Number(e.target.value) || undefined)}
+                                    value=""
+                                    onChange={(e) => {
+                                        if (e.target.value) setGroups([...groups, Number(e.target.value)])
+                                    }}
                                 >
-                                    <option value="">{t("access.individual")}</option>
-                                    {data.groups.map((g) => (
-                                        <option key={g.id} value={g.id} disabled={!g.users?.length}>
-                                            {g.title} ({g.users?.length ?? 0})
-                                        </option>
-                                    ))}
+                                    <option value="">{t("exercise.addGroup")}</option>
+                                    {data.groups
+                                        .filter((g) => !groups.includes(g.id))
+                                        .map((g) => (
+                                            <option key={g.id} value={g.id} disabled={!g.users?.length}>
+                                                {g.title} ({g.users?.length ?? 0})
+                                            </option>
+                                        ))}
                                 </NativeSelect>
-                                {group && (
-                                    <p className="text-[13px] text-muted-foreground">{t("access.groupHint")}</p>
+                                {groups.length > 0 && (
+                                    <div className="flex max-h-24 shrink-0 flex-wrap gap-2 overflow-auto">
+                                        {data.groups
+                                            .filter((g) => groups.includes(g.id))
+                                            .map((g) => (
+                                                <Button
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    key={g.id}
+                                                    disabled={busy}
+                                                    onClick={() =>
+                                                        setGroups(groups.filter((id) => id !== g.id))
+                                                    }
+                                                >
+                                                    <span className="max-w-48 truncate">{g.title}</span>
+                                                    <X />
+                                                </Button>
+                                            ))}
+                                    </div>
                                 )}
+                                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                                    <Checkbox
+                                        checked={onlyRecipients}
+                                        onCheckedChange={(v) => {
+                                            setOnlyRecipients(!!v)
+                                            setQuery("")
+                                        }}
+                                    />
+                                    {t("exercise.recipients", { n: recipients.size })}
+                                </label>
                             </>
                         )}
                         <div className="flex items-center gap-2">
@@ -269,7 +314,8 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                         <ul className="min-h-0 divide-y overflow-y-auto rounded-xl border">
                             {filtered.map((id) => {
                                 const student = granted.get(id)
-                                const checked = selected.includes(id) || (adding && (!!student || inGroup.has(id)))
+                                const checked =
+                                    selected.includes(id) || (adding && (!!student || inGroup.has(id)))
                                 const deadline = student?.access_end_time ?? row.end_time
                                 return (
                                     <li
@@ -321,8 +367,17 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                                         </div>
                                         {adding
                                             ? (student || inGroup.has(id)) && (
-                                                  <span className="text-xs text-muted-foreground">
-                                                      {t(student ? "access.granted" : "access.inGroup")}
+                                                  <span className="max-w-[42%] break-words text-right text-xs text-muted-foreground">
+                                                      {student
+                                                          ? t("access.granted")
+                                                          : data.groups
+                                                                .filter(
+                                                                    (g) =>
+                                                                        groups.includes(g.id) &&
+                                                                        g.users?.some((u) => u.id === id),
+                                                                )
+                                                                .map((g) => g.title)
+                                                                .join(", ")}
                                                   </span>
                                               )
                                             : student && (
@@ -349,7 +404,9 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                                                               variant="outline"
                                                               size="sm"
                                                               title={t("access.attempts")}
-                                                              aria-label={t("access.attempts") + " · " + name(id)}
+                                                              aria-label={
+                                                                  t("access.attempts") + " · " + name(id)
+                                                              }
                                                               disabled={busy}
                                                               onClick={() => openEdit(student, "attempts")}
                                                           >
@@ -364,7 +421,10 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                             })}
                             {!filtered.length && (
                                 <li>
-                                    <EmptyState compact title={t(query ? "practice.noResults" : "access.empty")} />
+                                    <EmptyState
+                                        compact
+                                        title={t(query ? "practice.noResults" : "access.empty")}
+                                    />
                                 </li>
                             )}
                         </ul>
@@ -389,11 +449,7 @@ function Roster({ row, close }: { row: Practice; close: () => void }) {
                                         <X />
                                         {t("access.selected", { n: selected.length })}
                                     </Button>
-                                    <Button
-                                        variant="destructive"
-                                        disabled={busy}
-                                        onClick={apply}
-                                    >
+                                    <Button variant="destructive" disabled={busy} onClick={apply}>
                                         <UserRoundMinus />
                                         {t("access.revoke")}
                                     </Button>
