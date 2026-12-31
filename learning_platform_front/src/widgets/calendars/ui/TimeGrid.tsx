@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { format, isSameDay, isToday } from "date-fns"
 import { Plus } from "lucide-react"
@@ -11,7 +11,18 @@ import type { CalendarLesson } from "./types"
 const HOUR_START = 0
 const HOUR_END = 24
 const ROW = 48
+const HORIZONTAL_SWIPE_MARGIN = 10
+const VERTICAL_SWIPE_THRESHOLD = 20
 const hours = Array.from({ length: HOUR_END - HOUR_START }, (_, index) => HOUR_START + index)
+
+type WeekSwipe = {
+    pointerId: number
+    x: number
+    y: number
+    left: number
+    top: number
+    axis?: "x" | "y"
+}
 
 type TimeGridProps = {
     days: Date[]
@@ -30,7 +41,47 @@ export function TimeGrid({ days, items, selectedId, onSelect, onCreateAt, onDayC
     const { t } = useTranslation()
     const locale = useDateLocale()
     const scrollRef = useRef<HTMLDivElement>(null)
+    const swipeRef = useRef<WeekSwipe | null>(null)
     const [now, setNow] = useState(() => new Date())
+    const isWeek = days.length > 1
+
+    function startSwipe(event: PointerEvent<HTMLDivElement>) {
+        const grid = event.currentTarget
+        swipeRef.current = null
+        if (!isWeek || event.pointerType !== "touch" || !event.isPrimary || grid.scrollWidth <= grid.clientWidth) return
+        swipeRef.current = {
+            pointerId: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            left: grid.scrollLeft,
+            top: grid.scrollTop,
+        }
+    }
+
+    function moveSwipe(event: PointerEvent<HTMLDivElement>) {
+        const swipe = swipeRef.current
+        if (!swipe || swipe.pointerId !== event.pointerId) return
+        const grid = event.currentTarget
+        const dx = swipe.x - event.clientX
+        const dy = swipe.y - event.clientY
+        if (!swipe.axis) {
+            if (Math.abs(dx) > Math.abs(dy) + HORIZONTAL_SWIPE_MARGIN) {
+                swipe.axis = "x"
+            } else if (Math.abs(dy) >= VERTICAL_SWIPE_THRESHOLD) {
+                // Native pan-y sends pointercancel. A diagonal start can leave the gesture with us.
+                swipe.axis = "y"
+                swipe.y = event.clientY
+            } else return
+            grid.setPointerCapture(event.pointerId)
+            if (swipe.axis === "y") return
+        }
+        if (swipe.axis === "x") grid.scrollLeft = swipe.left + dx
+        else grid.scrollTop = swipe.top + dy
+    }
+
+    function endSwipe() {
+        swipeRef.current = null
+    }
 
     useEffect(() => {
         const id = window.setInterval(() => setNow(new Date()), 60_000)
@@ -58,8 +109,15 @@ export function TimeGrid({ days, items, selectedId, onSelect, onCreateAt, onDayC
     const columns = `3.25rem repeat(${days.length}, minmax(0, 1fr))`
 
     return (
-        <div ref={scrollRef} className="max-h-[min(66svh,684px)] overflow-auto">
-            <div className={days.length > 1 ? "min-w-[52rem]" : undefined}>
+        <div
+            ref={scrollRef}
+            className={cn("max-h-[min(66svh,684px)] overflow-auto", isWeek && "touch-pan-y touch-pinch-zoom")}
+            onPointerDown={startSwipe}
+            onPointerMove={moveSwipe}
+            onPointerUp={endSwipe}
+            onPointerCancel={endSwipe}
+        >
+            <div className={isWeek ? "min-w-[52rem]" : undefined}>
                 {onDayClick && (
                     <div className="sticky top-0 z-30 grid border-b bg-surface-2" style={{ gridTemplateColumns: columns }}>
                         <div className="sticky left-0 z-10 bg-surface-2" />
