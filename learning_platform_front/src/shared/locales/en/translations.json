@@ -1,4 +1,22 @@
 {
+    "grading": {
+        "soon": "Time is running out",
+        "warning": "Your work will be submitted automatically when time runs out. Only saved answers will be included.",
+        "continue": "Continue working",
+        "left": "Time left",
+        "unfinished": "Incomplete answers · {{n}}",
+        "allAnswered": "All questions answered",
+        "waiting": "Confirming submission. Only answers saved before the deadline count.",
+        "retry": "Could not confirm submission. We’ll retry automatically. You can also check your history.",
+        "timeout": "Time’s up. Your work was submitted automatically.",
+        "submitted": "Work submitted",
+        "pending": "Grading is in progress. Your result will appear here automatically.",
+        "manual": "Your teacher will review some answers. This page will refresh automatically.",
+        "done": "Grading complete",
+        "offline": "Could not refresh the result. We’ll retry automatically.",
+        "hidden": "Your teacher has hidden the scores for this assignment.",
+        "points": "Your score"
+    },
     "exercise": {
         "formula": "Formula",
         "invalidMath": "Check the LaTeX syntax",
@@ -32,7 +50,7 @@
         "previewResult": "Students will see scores and feedback after review. Correct answers will stay hidden.",
         "previewKeys": "Students will see correct answers after review. Scores and feedback will stay hidden.",
         "previewNone": "Students will see the review status. Scores, feedback and answer keys will stay hidden.",
-        "gradeAUTO": "Set the correct answer. Until automatic grading is enabled, the teacher assigns the score.",
+        "gradeAUTO": "An exact match earns full points. Incorrect or skipped answers earn zero.",
         "gradeMANUAL": "Score this task during review. An answer key is optional.",
         "gradeNONE": "This answer does not affect the total score."
     },

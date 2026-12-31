@@ -127,14 +127,19 @@ export type Attempt = {
           })[]
         | null
 }
-export type Session = { practice: Practice; attempt: Attempt }
+export type Session = { serverOffset?: number; practice: Practice; attempt: Attempt }
 
 const base = import.meta.env.VITE_SERVER_ENDPOINT + "/api/practice"
 export const listPath = (template: boolean) => (template ? "/template" : "/tutor")
 export const detailPath = (template: boolean, id: number) => (template ? "/template/" : "/") + id
 export const practiceApi = {
     async read<T>(path: string, signal: AbortSignal) {
-        return (await $api.get<T>(base + path, { signal })).data
+        const response = await $api.get<T>(base + path, { signal, timeout: 15000 })
+        if (path.endsWith("/attempt/current") && response.data) {
+            const date = Date.parse(response.headers.date)
+            if (Number.isFinite(date)) return { ...response.data, serverOffset: date - Date.now() }
+        }
+        return response.data
     },
     async create(template: boolean, data: Title) {
         return (await $api.post<Practice>(base + (template ? "/template" : ""), data)).data

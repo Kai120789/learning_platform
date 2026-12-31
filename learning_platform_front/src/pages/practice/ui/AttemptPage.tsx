@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import { ArrowLeft, CheckCheck, CloudAlert, CloudCheck, LoaderCircle, Send, Timer } from "lucide-react"
+import { ArrowLeft, CheckCheck, CloudAlert, CloudCheck, LoaderCircle, Send } from "lucide-react"
 import { getRoutePractice, getRoutePracticeDetail } from "@/app/router/routePaths"
-import { practiceApi, type Session } from "@/entities/practice/api"
+import { practiceApi, type Attempt, type Session } from "@/entities/practice/api"
 import { useAnswers } from "@/entities/practice/useAnswers"
 import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
 import { PageHeader } from "@/shared/ui/PageHeader"
-import { useConfirm } from "@/shared/ui/confirmContext"
+import { AttemptClock } from "./AttemptClock"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { useAppSelector } from "@/app/providers/storeProvider/hooks/hooks"
 import { getUserFullData } from "@/entities/user"
@@ -17,43 +17,12 @@ import { complete, focusQuestion } from "@/entities/practice/questions"
 import { AttemptLayout } from "./AttemptLayout"
 import { AnswerFiles } from "./AnswerFiles"
 
-function Clock({ end, onFinish }: { end: string; onFinish: () => void }) {
-    const { t } = useTranslation()
-    const [now, setNow] = useState(() => Date.now())
-    const seconds = Math.max(0, Math.ceil((Date.parse(end) - now) / 1000))
-    useEffect(() => {
-        const interval = window.setInterval(() => setNow(Date.now()), 500)
-        return () => window.clearInterval(interval)
-    }, [])
-    useEffect(() => {
-        if (!seconds) onFinish()
-    }, [seconds, onFinish])
-    const parts = [Math.floor(seconds / 60) % 60, seconds % 60]
-    if (seconds >= 3600) parts.unshift(Math.floor(seconds / 3600))
-    return (
-        <span
-            role="timer"
-            className={cn(
-                "inline-flex items-center gap-1.5 font-semibold tabular-nums",
-                seconds <= 300 && "text-destructive",
-            )}
-        >
-            {seconds > 0 && seconds <= 300 && (
-                <span className="hidden text-xs xl:inline" role="status">
-                    {t("exercise.five")}
-                </span>
-            )}
-            <Timer className="size-4" />
-            {parts.map((v) => String(v).padStart(2, "0")).join(":")}
-        </span>
-    )
-}
-
 export function AttemptPage({ session }: { session: Session }) {
     const { t } = useTranslation()
     const { practice, attempt } = session
     const navigate = useNavigate()
-    const confirm = useConfirm()
+    const [confirming, setConfirming] = useState(false)
+    const [timeoutError, setTimeoutError] = useState(false)
     const [expired, setExpired] = useState(false)
     const [busy, setBusy] = useState(false)
     const [failed, setFailed] = useState(false)
@@ -89,20 +58,51 @@ export function AttemptPage({ session }: { session: Session }) {
             !complete(item, answers[item.id]),
     )
     const back = getRoutePracticeDetail(practice.id)
-    async function submit() {
+    useEffect(() => {
+        if (!expired) return
+        const controller = new AbortController()
+        let retry: number | undefined
+        async function verify() {
+            try {
+                const history = await practiceApi.read<Attempt[]>(
+                    "/" + practice.id + "/attempt/my",
+                    controller.signal,
+                )
+                if (controller.signal.aborted) return
+                const final = history.find((row) => row.id === attempt.id)
+                if (final && final.status !== "IN_PROGRESS") {
+                    navigate(back + "?attempt=" + attempt.id, {
+                        replace: true,
+                        state: {
+                            timedOut: final.expires_at != null && final.submitted_at === final.expires_at,
+                        },
+                    })
+                    return
+                }
+            } catch {
+                if (controller.signal.aborted) return
+                setTimeoutError(true)
+            }
+            retry = window.setTimeout(verify, 3000)
+        }
+        void verify()
+        return () => {
+            controller.abort()
+            window.clearTimeout(retry)
+        }
+    }, [expired, practice.id, attempt.id, back, navigate])
+
+    function submit() {
         if (locked || uploads) return
         if (invalid) {
             focusQuestion(invalid.id)
             return
         }
-        if (
-            !(await confirm({
-                title: t("attempt.submitTitle"),
-                description: unsolved ? t("attempt.incomplete", { n: unsolved }) : t("attempt.submitHint"),
-                confirmText: t("attempt.send"),
-            }))
-        )
-            return
+        setConfirming(true)
+    }
+    async function send() {
+        if (locked || uploads) return
+        setConfirming(false)
         setBusy(true)
         setFailed(false)
         try {
@@ -134,7 +134,23 @@ export function AttemptPage({ session }: { session: Session }) {
                 locked={locked}
                 onAnswer={update}
                 timer={
-                    attempt.expires_at && <Clock end={attempt.expires_at} onFinish={() => setExpired(true)} />
+                    attempt.expires_at && (
+                        <AttemptClock
+                            end={attempt.expires_at}
+                            offset={session.serverOffset ?? 0}
+                            started={attempt.started_at}
+                            unsolved={unsolved}
+                            warningKey={[
+                                "practice.warning",
+                                userId,
+                                practice.id,
+                                attempt.id,
+                                attempt.started_at,
+                            ].join(":")}
+                            suspended={busy || confirming || conflict || blocker.state === "blocked"}
+                            onExpire={() => setExpired(true)}
+                        />
+                    )
                 }
                 controls={
                     <>
@@ -238,12 +254,30 @@ export function AttemptPage({ session }: { session: Session }) {
                         <ArrowLeft />
                         {t("attempt.overview")}
                     </Button>
-                    <Button disabled={!!uploads} onClick={submit}>
+                    <Button disabled={locked || !!uploads} onClick={submit}>
                         <CheckCheck />
                         {t("attempt.send")}
                     </Button>
                 </div>
             </AttemptLayout>
+            <Dialog open={confirming && !expired} onOpenChange={setConfirming}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t("attempt.submitTitle")}</DialogTitle>
+                        <DialogDescription>
+                            {unsolved ? t("attempt.incomplete", { n: unsolved }) : t("attempt.submitHint")}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button variant="outline" onClick={() => setConfirming(false)}>
+                            {t("practice.cancel")}
+                        </Button>
+                        <Button disabled={locked || !!uploads} onClick={send}>
+                            {t("attempt.send")}
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
             <Dialog
                 open={expired || blocker.state === "blocked"}
                 onOpenChange={(v) => {
@@ -255,10 +289,16 @@ export function AttemptPage({ session }: { session: Session }) {
                         <DialogTitle>{t(expired ? "attempt.expired" : "attempt.leave")}</DialogTitle>
                     </DialogHeader>
                     <DialogDescription>
-                        {t(expired ? "attempt.expiredHint" : "attempt.leaveHint")}
+                        {t(
+                            expired
+                                ? timeoutError
+                                    ? "grading.retry"
+                                    : "grading.waiting"
+                                : "attempt.leaveHint",
+                        )}
                     </DialogDescription>
                     {expired ? (
-                        <Button onClick={() => navigate(back, { replace: true })}>
+                        <Button variant="outline" onClick={() => navigate(back, { replace: true })}>
                             {t("attempt.history")}
                         </Button>
                     ) : (

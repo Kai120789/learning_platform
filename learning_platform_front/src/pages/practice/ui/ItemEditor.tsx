@@ -481,6 +481,7 @@ export function ItemEditor({
                                                         form="question-editor"
                                                         type="number"
                                                         value={score}
+                                                        required={grade === "AUTO"}
                                                         min={1}
                                                         onChange={(e) => setScore(e.target.value)}
                                                     />

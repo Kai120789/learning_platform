@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import {
     ArrowLeft,
+    CircleCheck,
+    Clock3,
     ArrowRight,
     CalendarClock,
     ChevronRight,
@@ -62,10 +64,18 @@ function Current({ id }: { id: number }) {
     return <AttemptPage key={data.attempt.id} session={data} />
 }
 
+function pendingHistory(data: Attempt[] | null) {
+    return data?.some((item) => item.status === "SUBMITTED") ?? false
+}
+
+function pendingResult(data: Session | Attempt) {
+    return !!data && ("attempt" in data ? data.attempt : data)?.status === "SUBMITTED"
+}
+
 function Overview({ id }: { id: number }) {
     const { t, i18n } = useTranslation()
     const navigate = useNavigate()
-    const history = usePractice<Attempt[]>("/" + id + "/attempt/my")
+    const history = usePractice<Attempt[]>("/" + id + "/attempt/my", pendingHistory)
     const preview = usePractice<Preview[]>("/student")
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState(false)
@@ -254,10 +264,12 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
     const { t, i18n } = useTranslation()
     const {
         data: result,
+        stale,
         loading,
         failed,
         reload,
-    } = usePractice<Session | Attempt>("/" + id + "/attempt/" + attempt + "/result")
+    } = usePractice<Session | Attempt>("/" + id + "/attempt/" + attempt + "/result", pendingResult)
+    const { state } = useLocation()
     const practice = result && "attempt" in result ? result.practice : null
     const data = result && "attempt" in result ? result.attempt : result
     const preview = usePractice<Preview[]>(data && !practice ? "/student" : null)
@@ -294,13 +306,63 @@ function Result({ id, attempt }: { id: number; attempt: number }) {
                 description={
                     data.submitted_at && t("attempt.sent", { date: date(data.submitted_at, i18n.language) })
                 }
-                actions={
-                    <>
-                        <PracticeStatus status={data.status} />
-                        {data.score != null && <strong>{t("practice.points", { count: data.score })}</strong>}
-                    </>
-                }
+                actions={data.status === "RETURNED" ? <PracticeStatus status={data.status} /> : undefined}
             />
+            {(data.status === "CHECKED" || data.status === "SUBMITTED") && (
+                <section
+                    className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 sm:px-5"
+                    role="status"
+                    aria-live="polite"
+                >
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                        {data.status === "CHECKED" ? (
+                            <span className="rounded-full bg-emerald-500/10 p-2 text-emerald-700 dark:text-emerald-300">
+                                <CircleCheck className="size-5" />
+                            </span>
+                        ) : (
+                            <span className="rounded-full bg-amber-500/10 p-2 text-amber-700 dark:text-amber-300">
+                                <Clock3 className="size-5" />
+                            </span>
+                        )}
+                        <div className="space-y-1">
+                            <h2 className="font-semibold">
+                                {t(data.status === "CHECKED" ? "grading.done" : "grading.submitted")}
+                            </h2>
+                            {state?.timedOut && (
+                                <p className="text-sm text-muted-foreground">{t("grading.timeout")}</p>
+                            )}
+                            {data.status === "SUBMITTED" && (
+                                <p className="text-sm text-muted-foreground">
+                                    {t(
+                                        stale
+                                            ? "grading.offline"
+                                            : prompts?.some(
+                                                    (item) =>
+                                                        item.grading_type === "MANUAL" &&
+                                                        data.answers?.some(
+                                                            (a) => a.practice_item_id === item.id,
+                                                        ),
+                                                )
+                                              ? "grading.manual"
+                                              : "grading.pending",
+                                    )}
+                                </p>
+                            )}
+                            {data.status === "CHECKED" && data.score == null && (
+                                <p className="text-sm text-muted-foreground">{t("grading.hidden")}</p>
+                            )}
+                        </div>
+                    </div>
+                    {data.status === "CHECKED" && data.score != null && (
+                        <div className="flex flex-col gap-0.5 sm:items-end">
+                            <span className="text-xs text-muted-foreground">{t("grading.points")}</span>
+                            <strong className="text-xl tabular-nums">
+                                {t("practice.points", { count: data.score })}
+                            </strong>
+                        </div>
+                    )}
+                </section>
+            )}
             <AttemptReview
                 attempt={data}
                 prompts={prompts}
