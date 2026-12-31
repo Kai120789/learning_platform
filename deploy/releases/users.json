@@ -2,7 +2,7 @@
   "service": "users",
   "image": {
     "repository": "ghcr.io/kai120789/learning-platform-users",
-    "tag": "975483bc6a6e7c193eb3f0fcd6cfccbeea277ca4"
+    "tag": "ce50255c102ae0c9ff308df50c79899caed0f309"
   },
   "imagePullSecrets": []
 }
