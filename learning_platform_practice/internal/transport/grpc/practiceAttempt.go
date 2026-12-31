@@ -17,8 +17,8 @@ type PracticeAttemptService interface {
 	SubmitPracticeAttempt(practiceID, studentID, practiceAttemptID, revision int64) (*dto.PracticeAttempt, error)
 	GetMyPracticeAttempts(practiceID, studentID int64) ([]dto.PracticeAttempt, error)
 	GetPracticeAttemptResultByID(practiceID, studentID, practiceAttemptID int64) (*dto.Practice, *dto.PracticeAttempt, error)
-	GetPendingPracticeAttempts(tutorID int64) ([]dto.PendingPracticeAttempt, error)
-	GetPracticeAttempts(practiceID, tutorID int64) ([]dto.PracticeAttempt, error)
+	GetPendingPracticeAttempts(tutorID int64, params dto.GetWithPagination) ([]dto.PendingPracticeAttempt, int64, error)
+	GetPracticeAttempts(practiceID, tutorID int64, params dto.GetWithPagination) ([]dto.PracticeAttempt, int64, error)
 	GetPracticeAttemptByID(practiceID, tutorID, practiceAttemptID int64) (*dto.PracticeAttempt, error)
 }
 
@@ -232,7 +232,15 @@ func (p *PracticeGRPCServer) GetPendingPracticeAttempts(
 	ctx context.Context,
 	in *practiceGRPC.GetPendingPracticeAttemptsRequest,
 ) (*practiceGRPC.GetPendingPracticeAttemptsResponse, error) {
-	practiceAttempts, err := p.PracticeAttemptService.GetPendingPracticeAttempts(in.GetTutorId())
+	params := dto.GetWithPagination{
+		Search:          in.GetSearch(),
+		Page:            in.GetPage(),
+		Limit:           in.GetLimit(),
+		StudentIDs:      in.GetStudentIds(),
+		GroupStudentIDs: in.GetGroupStudentIds(),
+	}
+
+	practiceAttempts, count, err := p.PracticeAttemptService.GetPendingPracticeAttempts(in.GetTutorId(), params)
 	if err != nil {
 		p.logger.Error("failed to get pending practice attempts",
 			zap.Int64("tutorID", in.GetTutorId()),
@@ -247,6 +255,7 @@ func (p *PracticeGRPCServer) GetPendingPracticeAttempts(
 			PracticeAttemptId: oneAttempt.PracticeAttemptID,
 			PracticeId:        oneAttempt.PracticeID,
 			PracticeTitle:     oneAttempt.PracticeTitle,
+			SubjectId:         oneAttempt.SubjectID,
 			StudentId:         oneAttempt.StudentID,
 			AttemptNumber:     oneAttempt.AttemptNumber,
 			SubmittedAt:       utils.TimeToProto(oneAttempt.SubmittedAt),
@@ -254,6 +263,7 @@ func (p *PracticeGRPCServer) GetPendingPracticeAttempts(
 	}
 
 	return &practiceGRPC.GetPendingPracticeAttemptsResponse{
+		Count:    count,
 		Attempts: resPracticeAttempts,
 	}, nil
 }
@@ -262,10 +272,20 @@ func (p *PracticeGRPCServer) GetPracticeAttempts(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticeAttemptsRequest,
 ) (*practiceGRPC.GetPracticeAttemptsResponse, error) {
-	practiceAttempts, err := p.PracticeAttemptService.GetPracticeAttempts(
-		in.GetPracticeId(),
-		in.GetTutorId(),
-	)
+	var attemptStatus string
+	if in.GetStatus() != practiceGRPC.PracticeAttemptStatus_PRACTICE_ATTEMPT_STATUS_UNSPECIFIED {
+		attemptStatus = in.GetStatus().String()
+	}
+
+	params := dto.GetWithPagination{
+		Search:     in.GetSearch(),
+		Page:       in.GetPage(),
+		Limit:      in.GetLimit(),
+		StudentIDs: in.GetStudentIds(),
+		Status:     attemptStatus,
+	}
+
+	practiceAttempts, count, err := p.PracticeAttemptService.GetPracticeAttempts(in.GetPracticeId(), in.GetTutorId(), params)
 	if err != nil {
 		p.logger.Error("failed to get practice attempts",
 			zap.Int64("practiceID", in.GetPracticeId()),
@@ -286,6 +306,7 @@ func (p *PracticeGRPCServer) GetPracticeAttempts(
 	}
 
 	return &practiceGRPC.GetPracticeAttemptsResponse{
+		Count:    count,
 		Attempts: resPracticeAttempts,
 	}, nil
 }

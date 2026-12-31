@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"learning-platform/practice/internal/dto"
 	"learning-platform/practice/internal/models"
 	"time"
 )
@@ -47,23 +48,32 @@ func (pu *PracticeUserStorage) CreatePracticeUsers(
 
 func (pu *PracticeUserStorage) GetPracticeStudents(
 	practiceID, tutorID int64,
-) ([]models.PracticeUser, error) {
+	params dto.GetWithPagination,
+) ([]models.PracticeUser, int64, error) {
 	var resPracticeUsers []models.PracticeUser
-	query := `
-		SELECT pu.id, pu.practice_id, pu.user_id, pu.additional_attempts, pu.access_end_time
+	var count int64
+	const filters = `
 		FROM practice_users AS pu
 		JOIN practices AS p ON p.id = pu.practice_id
 		WHERE pu.practice_id = $1 AND p.tutor_id = $2 AND p.deleted_at IS NULL
+		  AND (($3 = '' AND COALESCE(cardinality($4::bigint[]), 0) = 0) OR pu.user_id = ANY($4::bigint[]))
+	`
+	query := `
+		SELECT pu.id, pu.practice_id, pu.user_id, pu.additional_attempts, pu.access_end_time,
+			COUNT(*) OVER ()
+	` + filters + `
+		ORDER BY pu.id DESC
+		LIMIT NULLIF($5::bigint, 0) OFFSET $6
 	`
 
+	offset := (params.Page - 1) * params.Limit
 	rows, err := pu.conn.Query(
-		context.Background(),
-		query,
-		practiceID,
-		tutorID,
+		context.Background(), query,
+		practiceID, tutorID, params.Search, params.StudentIDs,
+		params.Limit, offset,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("get practice students: %w", err)
+		return nil, 0, fmt.Errorf("get practice students: %w", err)
 	}
 	defer rows.Close()
 
@@ -76,15 +86,30 @@ func (pu *PracticeUserStorage) GetPracticeStudents(
 			&onePracticeUser.UserID,
 			&onePracticeUser.AdditionalAttempts,
 			&onePracticeUser.AccessEndTime,
+			&count,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("scan one practice user: %w", err)
+			return nil, 0, fmt.Errorf("scan one practice user: %w", err)
 		}
 
 		resPracticeUsers = append(resPracticeUsers, onePracticeUser)
 	}
 
-	return resPracticeUsers, nil
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read students: %w", err)
+	}
+
+	if count == 0 && offset > 0 {
+		err = pu.conn.QueryRow(
+			context.Background(), "SELECT COUNT(*)"+filters,
+			practiceID, tutorID, params.Search, params.StudentIDs,
+		).Scan(&count)
+		if err != nil {
+			return nil, 0, fmt.Errorf("count students: %w", err)
+		}
+	}
+
+	return resPracticeUsers, count, nil
 }
 
 func (pu *PracticeUserStorage) RevokePracticeAccess(

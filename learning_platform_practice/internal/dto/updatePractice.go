@@ -3,10 +3,13 @@ package dto
 import "time"
 
 type UpdatePractice struct {
-	TutorID     int64   `json:"tutor_id"`
-	PracticeID  int64   `json:"practice_id"`
-	Title       string  `json:"title"`
-	Description *string `json:"description"`
+	TutorID          int64   `json:"tutor_id"`
+	PracticeID       int64   `json:"practice_id"`
+	Title            *string `json:"title"`
+	Description      *string `json:"description"`
+	SubjectID        *int64  `json:"subject_id"`
+	ClearSubject     bool    `json:"-"`
+	ClearDescription bool    `json:"-"`
 }
 
 type UpdatePracticeTime struct {

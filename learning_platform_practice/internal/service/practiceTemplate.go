@@ -13,7 +13,7 @@ type PracticeTemplateService struct {
 
 type PracticeTemplateStorage interface {
 	CreatePracticeTemplate(newTemplate dto.CreatePracticeTemplate) (*models.PracticeTemplate, error)
-	GetPracticeTemplates(tutorID int64) ([]models.PracticeTemplate, error)
+	GetPracticeTemplates(tutorID int64, params dto.GetWithPagination) ([]models.PracticeTemplate, int64, error)
 	GetPracticeTemplateByID(templateID, tutorID int64) (*models.PracticeTemplate, error)
 	UpdatePracticeTemplate(upd dto.UpdatePracticeTemplate) error
 	DeletePracticeTemplates(templateIDs []int64, tutorID int64) error
@@ -42,16 +42,16 @@ func (pt *PracticeTemplateService) CreatePracticeTemplate(newTemplate dto.Create
 	return modelPracticeTemplateToDTO(*template), nil
 }
 
-func (pt *PracticeTemplateService) GetPracticeTemplates(tutorID int64) ([]dto.PracticeTemplate, error) {
-	templates, err := pt.practiceTemplateStorage.GetPracticeTemplates(tutorID)
+func (pt *PracticeTemplateService) GetPracticeTemplates(tutorID int64, params dto.GetWithPagination) ([]dto.PracticeTemplate, int64, error) {
+	templates, count, err := pt.practiceTemplateStorage.GetPracticeTemplates(tutorID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	res := make([]dto.PracticeTemplate, 0, len(templates))
 	for _, template := range templates {
 		res = append(res, *modelPracticeTemplateToDTO(template))
 	}
-	return res, nil
+	return res, count, nil
 }
 
 func (pt *PracticeTemplateService) GetPracticeTemplateByID(templateID, tutorID int64) (*dto.PracticeTemplate, error) {
@@ -95,5 +95,6 @@ func modelPracticeTemplateToDTO(template models.PracticeTemplate) *dto.PracticeT
 		TutorID:     template.TutorID,
 		Title:       template.Title,
 		Description: utils.DBStringToOptional(template.Description),
+		SubjectID:   utils.DBInt8ToOptional(template.SubjectID),
 	}
 }

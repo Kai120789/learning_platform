@@ -16,8 +16,8 @@ import (
 type PracticeBaseService interface {
 	CreatePractice(newPractice dto.CreatePractice) (*dto.Practice, error)
 	GetPracticeByID(practiceID, tutorID int64) (*dto.Practice, error)
-	GetPracticesByTutorID(tutorID int64) ([]dto.Practice, error)
-	GetPracticesByStudentID(studentID int64) ([]dto.StudentPracticePreview, error)
+	GetPracticesByTutorID(tutorID int64, params dto.GetWithPagination) ([]dto.Practice, int64, error)
+	GetPracticesByStudentID(studentID int64, params dto.GetWithPagination) ([]dto.StudentPracticePreview, int64, error)
 	UpdatePractice(updPractice dto.UpdatePractice) error
 	UpdatePracticeTime(updPracticeTime dto.UpdatePracticeTime) error
 	UpdatePracticeSettings(tutorID int64, newSettings dto.PracticeSettings) (*dto.PracticeSettings, error)
@@ -33,6 +33,7 @@ func (p *PracticeGRPCServer) CreatePractice(
 	newPractice := dto.CreatePractice{
 		Title:       in.GetTitle(),
 		Description: in.Description,
+		SubjectID:   in.SubjectId,
 		TutorID:     in.GetTutorId(),
 		PracticeSettings: dto.CreatePracticeSettings{
 			MaxAttempts:        in.MaxAttempts,
@@ -92,7 +93,14 @@ func (p *PracticeGRPCServer) GetPracticesByTutorId(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticesByTutorIdRequest,
 ) (*practiceGRPC.GetPracticesByTutorIdResponse, error) {
-	practices, err := p.PracticeBaseService.GetPracticesByTutorID(in.GetTutorId())
+	params := dto.GetWithPagination{
+		Search:    in.GetSearch(),
+		Page:      in.GetPage(),
+		Limit:     in.GetLimit(),
+		SubjectID: in.SubjectId,
+	}
+
+	practices, count, err := p.PracticeBaseService.GetPracticesByTutorID(in.GetTutorId(), params)
 	if err != nil {
 		p.logger.Error(
 			"failed to get practices by tutor id",
@@ -113,6 +121,7 @@ func (p *PracticeGRPCServer) GetPracticesByTutorId(
 	}
 
 	return &practiceGRPC.GetPracticesByTutorIdResponse{
+		Count:     count,
 		Practices: resPractices,
 	}, nil
 }
@@ -121,7 +130,15 @@ func (p *PracticeGRPCServer) GetPracticesByStudentId(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticesByStudentIdRequest,
 ) (*practiceGRPC.GetPracticesByStudentIdResponse, error) {
-	practicePreviews, err := p.PracticeBaseService.GetPracticesByStudentID(in.GetStudentId())
+	params := dto.GetWithPagination{
+		Search:    in.GetSearch(),
+		Page:      in.GetPage(),
+		Limit:     in.GetLimit(),
+		SubjectID: in.SubjectId,
+		Status:    in.GetStatus(),
+	}
+
+	practicePreviews, count, err := p.PracticeBaseService.GetPracticesByStudentID(in.GetStudentId(), params)
 	if err != nil {
 		p.logger.Error(
 			"failed to get practice previews",
@@ -153,6 +170,7 @@ func (p *PracticeGRPCServer) GetPracticesByStudentId(
 			PracticeId:         onePracticePreview.ID,
 			Title:              onePracticePreview.Title,
 			Description:        onePracticePreview.Description,
+			SubjectId:          onePracticePreview.SubjectID,
 			TutorId:            onePracticePreview.TutorID,
 			MaxAttempts:        onePracticePreview.MaxAttempts,
 			AdditionalAttempts: onePracticePreview.AdditionalAttempts,
@@ -168,6 +186,7 @@ func (p *PracticeGRPCServer) GetPracticesByStudentId(
 	}
 
 	return &practiceGRPC.GetPracticesByStudentIdResponse{
+		Count:     count,
 		Practices: resPracticePreviews,
 	}, nil
 }
@@ -177,10 +196,13 @@ func (p *PracticeGRPCServer) UpdatePractice(
 	in *practiceGRPC.UpdatePracticeRequest,
 ) (*practiceGRPC.UpdatePracticeResponse, error) {
 	updPractice := dto.UpdatePractice{
-		Title:       in.GetTitle(),
-		Description: in.Description,
-		TutorID:     in.GetTutorId(),
-		PracticeID:  in.GetPracticeId(),
+		Title:            in.Title,
+		Description:      in.Description,
+		SubjectID:        in.SubjectId,
+		ClearSubject:     in.GetClearSubject(),
+		ClearDescription: in.GetClearDescription(),
+		TutorID:          in.GetTutorId(),
+		PracticeID:       in.GetPracticeId(),
 	}
 
 	err := p.PracticeBaseService.UpdatePractice(updPractice)
@@ -366,6 +388,8 @@ func (p *PracticeGRPCServer) practiceDtoToProto(practice dto.Practice) (*practic
 		Id:                 practice.ID,
 		Title:              practice.Title,
 		Description:        practice.Description,
+		SubjectId:          practice.SubjectID,
+		HasAttempts:        practice.HasAttempts,
 		TutorId:            practice.TutorID,
 		PracticeTemplateId: practice.PracticeTemplateID,
 		StartTime:          utils.TimeToProto(practice.StartTime),

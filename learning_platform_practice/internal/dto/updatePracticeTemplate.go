@@ -5,4 +5,7 @@ type UpdatePracticeTemplate struct {
 	TutorID            int64   `json:"tutor_id"`
 	Title              *string `json:"title"`
 	Description        *string `json:"description"`
+	SubjectID          *int64  `json:"subject_id"`
+	ClearSubject       bool    `json:"-"`
+	ClearDescription   bool    `json:"-"`
 }

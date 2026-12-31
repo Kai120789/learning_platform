@@ -22,8 +22,8 @@ func (pt *TemplateToPracticeStorage) SavePracticeAsTemplate(practiceID, tutorID 
 	var newID int64
 	query := `
 		WITH created AS (
-		    INSERT INTO practice_templates (title, description, tutor_id)
-		    SELECT title, description, tutor_id
+		    INSERT INTO practice_templates (title, description, tutor_id, subject_id)
+		    SELECT title, description, tutor_id, subject_id
 		    FROM practices
 		    WHERE id = $1 AND tutor_id = $2 AND deleted_at IS NULL
 		    RETURNING id
@@ -59,8 +59,8 @@ func (pt *TemplateToPracticeStorage) CreatePracticeFromTemplate(templateID, tuto
 	var newID int64
 	query := `
 		WITH created AS (
-		    INSERT INTO practices (title, description, tutor_id, practice_template_id)
-		    SELECT title, description, tutor_id, id
+		    INSERT INTO practices (title, description, tutor_id, subject_id, practice_template_id)
+		    SELECT title, description, tutor_id, subject_id, id
 		    FROM practice_templates
 		    WHERE id = $1 AND tutor_id = $2
 		    RETURNING id

@@ -23,9 +23,9 @@ func NewPracticeBaseStorage(
 func (p *PracticeBaseStorage) CreatePractice(newPractice dto.CreatePractice) (*models.Practice, error) {
 	var resPractice models.Practice
 	query := `
-		INSERT INTO practices (title, description, tutor_id)
-		VALUES ($1, $2, $3)
-		RETURNING id, title, description, tutor_id, practice_template_id, start_time, end_time
+		INSERT INTO practices (title, description, tutor_id, subject_id)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, title, description, tutor_id, subject_id, practice_template_id, start_time, end_time
 	`
 
 	err := p.conn.QueryRow(
@@ -34,11 +34,13 @@ func (p *PracticeBaseStorage) CreatePractice(newPractice dto.CreatePractice) (*m
 		newPractice.Title,
 		newPractice.Description,
 		newPractice.TutorID,
+		newPractice.SubjectID,
 	).Scan(
 		&resPractice.ID,
 		&resPractice.Title,
 		&resPractice.Description,
 		&resPractice.TutorID,
+		&resPractice.SubjectID,
 		&resPractice.PracticeTemplateID,
 		&resPractice.StartTime,
 		&resPractice.EndTime,
@@ -58,9 +60,21 @@ func (p *PracticeBaseStorage) GetPracticeByID(practiceID, tutorID int64) (*model
 			p.title,
 			p.description,
 			p.tutor_id,
+			p.subject_id,
 			p.practice_template_id,
 			p.start_time,
-			p.end_time
+			p.end_time,
+			EXISTS (
+				SELECT 1
+				FROM practice_users AS pu
+				JOIN practice_attempts AS pa ON pa.practice_user_id = pu.id
+				WHERE pu.practice_id = p.id
+			) OR EXISTS (
+				SELECT 1
+				FROM practice_attempts AS pa
+				WHERE pa.practice_user_id IS NULL
+				  AND pa.questions_order && ARRAY(SELECT id FROM practice_items WHERE practice_id = p.id)
+			) AS has_attempts
 		FROM practices p
 		WHERE p.id = $1 AND p.tutor_id = $2 AND p.deleted_at IS NULL
 	`
@@ -75,9 +89,11 @@ func (p *PracticeBaseStorage) GetPracticeByID(practiceID, tutorID int64) (*model
 		&resPractice.Title,
 		&resPractice.Description,
 		&resPractice.TutorID,
+		&resPractice.SubjectID,
 		&resPractice.PracticeTemplateID,
 		&resPractice.StartTime,
 		&resPractice.EndTime,
+		&resPractice.HasAttempts,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get practice by id: %w", err)
@@ -86,30 +102,50 @@ func (p *PracticeBaseStorage) GetPracticeByID(practiceID, tutorID int64) (*model
 	return &resPractice, nil
 }
 
-func (p *PracticeBaseStorage) GetPracticesByTutorID(tutorID int64) ([]models.Practice, error) {
+func (p *PracticeBaseStorage) GetPracticesByTutorID(tutorID int64, params dto.GetWithPagination) ([]models.Practice, int64, error) {
 	var resPractices []models.Practice
+	var count int64
+	const filters = `
+		FROM practices AS p
+		WHERE p.tutor_id = $1 AND p.deleted_at IS NULL
+		  AND ($2 = '' OR strpos(lower(concat_ws(' ', p.title, p.description)), lower($2)) > 0)
+		  AND ($3::bigint IS NULL OR p.subject_id = $3)
+	`
 	query := `
 		SELECT
-			id,
-			title,
-			description,
-			tutor_id,
-			practice_template_id,
-			start_time,
-			end_time
-		FROM practices
-		WHERE tutor_id = $1
-		  AND deleted_at IS NULL
-		ORDER BY created_at DESC, id DESC
+			p.id,
+			p.title,
+			p.description,
+			p.tutor_id,
+			p.subject_id,
+			p.practice_template_id,
+			p.start_time,
+			p.end_time,
+			EXISTS (
+				SELECT 1
+				FROM practice_users AS pu
+				JOIN practice_attempts AS pa ON pa.practice_user_id = pu.id
+				WHERE pu.practice_id = p.id
+			) OR EXISTS (
+				SELECT 1
+				FROM practice_attempts AS pa
+				WHERE pa.practice_user_id IS NULL
+				  AND pa.questions_order && ARRAY(SELECT id FROM practice_items WHERE practice_id = p.id)
+			) AS has_attempts,
+			COUNT(*) OVER ()
+	` + filters + `
+		ORDER BY p.created_at DESC, p.id DESC
+		LIMIT NULLIF($4::bigint, 0) OFFSET $5
 	`
 
+	offset := (params.Page - 1) * params.Limit
 	rows, err := p.conn.Query(
-		context.Background(),
-		query,
-		tutorID,
+		context.Background(), query,
+		tutorID, params.Search, params.SubjectID,
+		params.Limit, offset,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("get practices by tutor id: %w", err)
+		return nil, 0, fmt.Errorf("get practices by tutor id: %w", err)
 	}
 	defer rows.Close()
 
@@ -120,26 +156,44 @@ func (p *PracticeBaseStorage) GetPracticesByTutorID(tutorID int64) ([]models.Pra
 			&onePractice.Title,
 			&onePractice.Description,
 			&onePractice.TutorID,
+			&onePractice.SubjectID,
 			&onePractice.PracticeTemplateID,
 			&onePractice.StartTime,
 			&onePractice.EndTime,
+			&onePractice.HasAttempts,
+			&count,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("scan one pracitce: %w", err)
+			return nil, 0, fmt.Errorf("scan one practice: %w", err)
 		}
 
 		resPractices = append(resPractices, onePractice)
 	}
 
-	return resPractices, nil
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read practices: %w", err)
+	}
+
+	if count == 0 && offset > 0 {
+		err = p.conn.QueryRow(
+			context.Background(), "SELECT COUNT(*)"+filters,
+			tutorID, params.Search, params.SubjectID,
+		).Scan(&count)
+		if err != nil {
+			return nil, 0, fmt.Errorf("count practices: %w", err)
+		}
+	}
+
+	return resPractices, count, nil
 }
 
 func (p *PracticeBaseStorage) UpdatePractice(updPractice dto.UpdatePractice) error {
 	query := `
 		UPDATE practices
 		SET
-		    title = $3,
-		    description = $4,
+		    title = COALESCE($3, title),
+		    description = CASE WHEN $7 THEN NULL ELSE COALESCE($4, description) END,
+		    subject_id = CASE WHEN $6 THEN NULL ELSE COALESCE($5, subject_id) END,
 			updated_at = NOW()
 		WHERE id = $1 AND tutor_id = $2 AND deleted_at IS NULL
 	`
@@ -151,6 +205,9 @@ func (p *PracticeBaseStorage) UpdatePractice(updPractice dto.UpdatePractice) err
 		updPractice.TutorID,
 		updPractice.Title,
 		updPractice.Description,
+		updPractice.SubjectID,
+		updPractice.ClearSubject,
+		updPractice.ClearDescription,
 	)
 	if err != nil {
 		return fmt.Errorf("update practice: %w", err)
@@ -233,9 +290,9 @@ func (p *PracticeBaseStorage) DuplicatePractice(practiceID, tutorID int64) (int6
 	query := `
 		WITH created AS (
 		    INSERT INTO practices (
-		        title, description, tutor_id, practice_template_id, start_time, end_time
+		        title, description, tutor_id, subject_id, practice_template_id, start_time, end_time
 		    )
-		    SELECT p.title, p.description, p.tutor_id, p.practice_template_id, p.start_time, p.end_time
+		    SELECT p.title, p.description, p.tutor_id, p.subject_id, p.practice_template_id, p.start_time, p.end_time
 		    FROM practices AS p
 		    JOIN practice_settings AS ps ON ps.practice_id = p.id
 		    WHERE p.id = $1 AND p.tutor_id = $2 AND p.deleted_at IS NULL
@@ -281,27 +338,10 @@ func (p *PracticeBaseStorage) DuplicatePractice(practiceID, tutorID int64) (int6
 	return newID, nil
 }
 
-func (p *PracticeBaseStorage) GetPracticesByStudentID(studentID int64) ([]dto.StudentPracticePreview, error) {
+func (p *PracticeBaseStorage) GetPracticesByStudentID(studentID int64, params dto.GetWithPagination) ([]dto.StudentPracticePreview, int64, error) {
 	var resPracticesPreviews []dto.StudentPracticePreview
-	query := `
-		SELECT
-			p.id,
-			p.title,
-			p.description,
-			p.tutor_id,
-			ps.max_attempts,
-			pu.additional_attempts,
-			COALESCE(pa.used_attempts, 0),
-			p.start_time,
-			COALESCE(pu.access_end_time, p.end_time),
-			pa.status,
-			pa.id,
-			CASE
-				WHEN ps.show_result AND pa.status = 'CHECKED'
-				THEN pa.score
-			END AS score,
-			ps.attempt_duration_min,
-			pi.items_count
+	var count int64
+	const filters = `
 		FROM practices AS p
 		JOIN practice_users AS pu ON pu.practice_id = p.id
 		JOIN practice_settings AS ps ON ps.practice_id = p.id
@@ -323,16 +363,55 @@ func (p *PracticeBaseStorage) GetPracticesByStudentID(studentID int64) ([]dto.St
 		) AS pi ON TRUE
 		WHERE pu.user_id = $1
 		  AND p.deleted_at IS NULL
+		  AND ($2 = '' OR strpos(lower(concat_ws(' ', p.title, p.description)), lower($2)) > 0)
+		  AND ($3::bigint IS NULL OR p.subject_id = $3)
+		  AND (
+		      $4 IN ('', 'all')
+		      OR ($4 = 'sent' AND pa.status IN ('GRADING', 'SUBMITTED', 'CHECKED'))
+		      OR ($4 = 'todo'
+		          AND pi.items_count > 0
+		          AND p.start_time <= NOW()
+		          AND (COALESCE(pu.access_end_time, p.end_time) IS NULL
+		               OR COALESCE(pu.access_end_time, p.end_time) > NOW())
+		          AND (pa.status = 'IN_PROGRESS' OR ps.max_attempts IS NULL
+		               OR COALESCE(pa.used_attempts, 0) < ps.max_attempts + pu.additional_attempts)
+		      )
+		  )
+	`
+	query := `
+		SELECT
+			p.id,
+			p.title,
+			p.description,
+			p.tutor_id,
+			p.subject_id,
+			ps.max_attempts,
+			pu.additional_attempts,
+			COALESCE(pa.used_attempts, 0),
+			p.start_time,
+			COALESCE(pu.access_end_time, p.end_time),
+			pa.status,
+			pa.id,
+			CASE
+				WHEN ps.show_result AND pa.status = 'CHECKED'
+				THEN pa.score
+			END AS score,
+			ps.attempt_duration_min,
+			pi.items_count,
+			COUNT(*) OVER ()
+	` + filters + `
 		ORDER BY p.start_time DESC, p.id DESC
+		LIMIT NULLIF($5::bigint, 0) OFFSET $6
 	`
 
+	offset := (params.Page - 1) * params.Limit
 	rows, err := p.conn.Query(
-		context.Background(),
-		query,
-		studentID,
+		context.Background(), query,
+		studentID, params.Search, params.SubjectID, params.Status,
+		params.Limit, offset,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("get practices by student id: %w", err)
+		return nil, 0, fmt.Errorf("get practices by student id: %w", err)
 	}
 	defer rows.Close()
 
@@ -344,6 +423,7 @@ func (p *PracticeBaseStorage) GetPracticesByStudentID(studentID int64) ([]dto.St
 			&onePracticePreview.Title,
 			&onePracticePreview.Description,
 			&onePracticePreview.TutorID,
+			&onePracticePreview.SubjectID,
 			&onePracticePreview.MaxAttempts,
 			&onePracticePreview.AdditionalAttempts,
 			&onePracticePreview.UsedAttempts,
@@ -354,13 +434,28 @@ func (p *PracticeBaseStorage) GetPracticesByStudentID(studentID int64) ([]dto.St
 			&onePracticePreview.Score,
 			&onePracticePreview.AttemptDurationMin,
 			&onePracticePreview.ItemsCount,
+			&count,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("scan one practice preview: %w", err)
+			return nil, 0, fmt.Errorf("scan one practice preview: %w", err)
 		}
 
 		resPracticesPreviews = append(resPracticesPreviews, onePracticePreview)
 	}
 
-	return resPracticesPreviews, nil
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read practices: %w", err)
+	}
+
+	if count == 0 && offset > 0 {
+		err = p.conn.QueryRow(
+			context.Background(), "SELECT COUNT(*)"+filters,
+			studentID, params.Search, params.SubjectID, params.Status,
+		).Scan(&count)
+		if err != nil {
+			return nil, 0, fmt.Errorf("count practices: %w", err)
+		}
+	}
+
+	return resPracticesPreviews, count, nil
 }

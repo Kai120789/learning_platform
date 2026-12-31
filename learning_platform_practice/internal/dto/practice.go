@@ -10,6 +10,8 @@ type Practice struct {
 	ID                 int64            `json:"id"`
 	Title              string           `json:"title"`
 	Description        *string          `json:"description"`
+	SubjectID          *int64           `json:"subject_id"`
+	HasAttempts        bool             `json:"has_attempts"`
 	TutorID            int64            `json:"tutor_id"`
 	PracticeTemplateID *int64           `json:"practice_template_id"`
 	PracticeSettings   PracticeSettings `json:"practice_settings"`

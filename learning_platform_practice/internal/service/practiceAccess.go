@@ -14,7 +14,7 @@ type PracticeAccessService struct {
 
 type PracticeUserStorage interface {
 	CreatePracticeUsers(practiceID, tutorID int64, studentIDs []int64) error
-	GetPracticeStudents(practiceID, tutorID int64) ([]models.PracticeUser, error)
+	GetPracticeStudents(practiceID, tutorID int64, params dto.GetWithPagination) ([]models.PracticeUser, int64, error)
 	RevokePracticeAccess(practiceID, tutorID int64, studentIDs []int64) error
 	UpdatePracticeUserDeadline(practiceID, tutorID, studentID int64, newDeadline *time.Time) error
 	GrantAdditionalAttempts(practiceID, tutorID, studentID, additionalAttempts int64) error
@@ -43,10 +43,13 @@ func (pac *PracticeAccessService) GrantPracticeAccess(practiceID, tutorID int64,
 	return nil
 }
 
-func (pac *PracticeAccessService) GetPracticeStudents(practiceID, tutorID int64) ([]dto.PracticeStudent, error) {
-	students, err := pac.practiceUserStorage.GetPracticeStudents(practiceID, tutorID)
+func (pac *PracticeAccessService) GetPracticeStudents(practiceID, tutorID int64, params dto.GetWithPagination) ([]dto.PracticeStudent, int64, error) {
+	students, count, err := pac.practiceUserStorage.GetPracticeStudents(practiceID, tutorID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if len(students) == 0 {
+		return []dto.PracticeStudent{}, count, nil
 	}
 
 	var studentIDs []int64
@@ -56,7 +59,7 @@ func (pac *PracticeAccessService) GetPracticeStudents(practiceID, tutorID int64)
 
 	studentUsedAttemptsCount, err := pac.practiceAttemptService.GetStudentsAttemptsCount(practiceID, studentIDs)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	var resStudentsWithAttemptsCount []dto.PracticeStudent
@@ -71,7 +74,7 @@ func (pac *PracticeAccessService) GetPracticeStudents(practiceID, tutorID int64)
 		})
 	}
 
-	return resStudentsWithAttemptsCount, nil
+	return resStudentsWithAttemptsCount, count, nil
 }
 
 func (pac *PracticeAccessService) RevokePracticeAccess(practiceID, tutorID int64, studentIDs []int64) error {

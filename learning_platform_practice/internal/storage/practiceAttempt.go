@@ -431,16 +431,10 @@ func (pat *PracticeAttemptStorage) GetPracticeAttempt(
 	return &attempt, tutorID, nil
 }
 
-func (pat *PracticeAttemptStorage) GetPendingPracticeAttempts(tutorID int64) ([]dto.PendingPracticeAttempt, error) {
+func (pat *PracticeAttemptStorage) GetPendingPracticeAttempts(tutorID int64, params dto.GetWithPagination) ([]dto.PendingPracticeAttempt, int64, error) {
 	var resAttempts []dto.PendingPracticeAttempt
-	query := `
-		SELECT
-			pa.id,
-			p.id,
-			p.title,
-			pu.user_id,
-			pa.attempt_number,
-			pa.submitted_at
+	var count int64
+	const filters = `
 		FROM practice_attempts AS pa
 		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
 		JOIN practices AS p ON p.id = pu.practice_id
@@ -451,12 +445,32 @@ func (pat *PracticeAttemptStorage) GetPendingPracticeAttempts(tutorID int64) ([]
 		      WHERE newer.practice_user_id = pa.practice_user_id
 		        AND newer.attempt_number > pa.attempt_number AND newer.status <> 'IN_PROGRESS'
 		  )
+		  AND ($2 = '' OR strpos(lower(p.title), lower($2)) > 0 OR pu.user_id = ANY($3::bigint[]))
+		  AND (COALESCE(cardinality($4::bigint[]), 0) = 0 OR pu.user_id = ANY($4::bigint[]))
+	`
+	query := `
+		SELECT
+			pa.id,
+			p.id,
+			p.title,
+			p.subject_id,
+			pu.user_id,
+			pa.attempt_number,
+			pa.submitted_at,
+			COUNT(*) OVER ()
+	` + filters + `
 		ORDER BY pa.submitted_at, pa.id
+		LIMIT NULLIF($5::bigint, 0) OFFSET $6
 	`
 
-	rows, err := pat.conn.Query(context.Background(), query, tutorID)
+	offset := (params.Page - 1) * params.Limit
+	rows, err := pat.conn.Query(
+		context.Background(), query,
+		tutorID, params.Search, params.StudentIDs, params.GroupStudentIDs,
+		params.Limit, offset,
+	)
 	if err != nil {
-		return nil, fmt.Errorf("get pending practice attempts: %w", err)
+		return nil, 0, fmt.Errorf("get pending practice attempts: %w", err)
 	}
 	defer rows.Close()
 
@@ -466,24 +480,51 @@ func (pat *PracticeAttemptStorage) GetPendingPracticeAttempts(tutorID int64) ([]
 			&oneAttempt.PracticeAttemptID,
 			&oneAttempt.PracticeID,
 			&oneAttempt.PracticeTitle,
+			&oneAttempt.SubjectID,
 			&oneAttempt.StudentID,
 			&oneAttempt.AttemptNumber,
 			&oneAttempt.SubmittedAt,
+			&count,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("scan one pending practice attempt: %w", err)
+			return nil, 0, fmt.Errorf("scan one pending practice attempt: %w", err)
 		}
 
 		resAttempts = append(resAttempts, oneAttempt)
 	}
 
-	return resAttempts, nil
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read attempts: %w", err)
+	}
+
+	if count == 0 && offset > 0 {
+		err = pat.conn.QueryRow(
+			context.Background(), "SELECT COUNT(*)"+filters,
+			tutorID, params.Search, params.StudentIDs, params.GroupStudentIDs,
+		).Scan(&count)
+		if err != nil {
+			return nil, 0, fmt.Errorf("count attempts: %w", err)
+		}
+	}
+
+	return resAttempts, count, nil
 }
 
 func (pat *PracticeAttemptStorage) GetPracticeAttempts(
 	practiceID, tutorID int64,
-) ([]dto.PracticeAttempt, error) {
+	params dto.GetWithPagination,
+) ([]dto.PracticeAttempt, int64, error) {
 	var resAttempts []dto.PracticeAttempt
+	var count int64
+	const filters = `
+		FROM practice_attempts AS pa
+		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
+		JOIN practices AS p ON p.id = pu.practice_id
+		WHERE p.id = $1 AND p.tutor_id = $2 AND p.deleted_at IS NULL
+		  AND pa.status <> 'GRADING'
+		  AND (($3 = '' AND COALESCE(cardinality($4::bigint[]), 0) = 0) OR pu.user_id = ANY($4::bigint[]))
+		  AND ($5 = '' OR pa.status::text = $5)
+	`
 	query := `
 		SELECT
 			pa.id,
@@ -500,18 +541,21 @@ func (pat *PracticeAttemptStorage) GetPracticeAttempts(
 			pa.checked_at,
 			pa.revision,
 			pa.score,
-			pa.comment
-		FROM practice_attempts AS pa
-		JOIN practice_users AS pu ON pu.id = pa.practice_user_id
-		JOIN practices AS p ON p.id = pu.practice_id
-		WHERE p.id = $1 AND p.tutor_id = $2 AND p.deleted_at IS NULL
-		  AND pa.status <> 'GRADING'
-		ORDER BY pa.started_at DESC, pa.id DESC
+			pa.comment,
+			COUNT(*) OVER ()
+	` + filters + `
+		ORDER BY pa.submitted_at DESC NULLS LAST, pa.id DESC
+		LIMIT NULLIF($6::bigint, 0) OFFSET $7
 	`
 
-	rows, err := pat.conn.Query(context.Background(), query, practiceID, tutorID)
+	offset := (params.Page - 1) * params.Limit
+	rows, err := pat.conn.Query(
+		context.Background(), query,
+		practiceID, tutorID, params.Search, params.StudentIDs, params.Status,
+		params.Limit, offset,
+	)
 	if err != nil {
-		return nil, fmt.Errorf("get practice attempts: %w", err)
+		return nil, 0, fmt.Errorf("get practice attempts: %w", err)
 	}
 	defer rows.Close()
 
@@ -530,15 +574,30 @@ func (pat *PracticeAttemptStorage) GetPracticeAttempts(
 			&oneAttempt.Revision,
 			&oneAttempt.Score,
 			&oneAttempt.Comment,
+			&count,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("scan one practice attempt: %w", err)
+			return nil, 0, fmt.Errorf("scan one practice attempt: %w", err)
 		}
 
 		resAttempts = append(resAttempts, oneAttempt)
 	}
 
-	return resAttempts, nil
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read attempts: %w", err)
+	}
+
+	if count == 0 && offset > 0 {
+		err = pat.conn.QueryRow(
+			context.Background(), "SELECT COUNT(*)"+filters,
+			practiceID, tutorID, params.Search, params.StudentIDs, params.Status,
+		).Scan(&count)
+		if err != nil {
+			return nil, 0, fmt.Errorf("count attempts: %w", err)
+		}
+	}
+
+	return resAttempts, count, nil
 }
 
 func (pat *PracticeAttemptStorage) GetPracticeAttemptByID(

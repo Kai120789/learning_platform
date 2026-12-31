@@ -15,13 +15,13 @@ type PracticeBaseService struct {
 type PracticeBaseStorage interface {
 	CreatePractice(newPractice dto.CreatePractice) (*models.Practice, error)
 	GetPracticeByID(practiceID, tutorID int64) (*models.Practice, error)
-	GetPracticesByTutorID(tutorID int64) ([]models.Practice, error)
+	GetPracticesByTutorID(tutorID int64, params dto.GetWithPagination) ([]models.Practice, int64, error)
 	UpdatePractice(updPractice dto.UpdatePractice) error
 	UpdatePracticeTime(updPracticeTime dto.UpdatePracticeTime) error
 	DeleteOnePractice(practiceID, tutorID int64) error
 	DeletePractices(practiceIDs []int64, tutorID int64) error
 	DuplicatePractice(practiceID, tutorID int64) (int64, error)
-	GetPracticesByStudentID(studentID int64) ([]dto.StudentPracticePreview, error)
+	GetPracticesByStudentID(studentID int64, params dto.GetWithPagination) ([]dto.StudentPracticePreview, int64, error)
 }
 
 type PracticeSettingsStorage interface {
@@ -92,10 +92,13 @@ func (p *PracticeBaseService) GetPracticeByID(practiceID, tutorID int64) (*dto.P
 	return &resPractice, nil
 }
 
-func (p *PracticeBaseService) GetPracticesByTutorID(tutorID int64) ([]dto.Practice, error) {
-	practices, err := p.practiceStorage.GetPracticesByTutorID(tutorID)
+func (p *PracticeBaseService) GetPracticesByTutorID(tutorID int64, params dto.GetWithPagination) ([]dto.Practice, int64, error) {
+	practices, count, err := p.practiceStorage.GetPracticesByTutorID(tutorID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if len(practices) == 0 {
+		return []dto.Practice{}, count, nil
 	}
 
 	var practiceIDs []int64
@@ -105,7 +108,7 @@ func (p *PracticeBaseService) GetPracticesByTutorID(tutorID int64) ([]dto.Practi
 
 	practicesSettings, err := p.practiceSettingsStorage.GetPracticesSettings(tutorID, practiceIDs)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	settingsMap := make(map[int64]models.PracticeSettings)
@@ -119,16 +122,16 @@ func (p *PracticeBaseService) GetPracticesByTutorID(tutorID int64) ([]dto.Practi
 		resPractices = append(resPractices, modelPracticeToDTO(&onePractice, &onePracticeSettings, nil))
 	}
 
-	return resPractices, nil
+	return resPractices, count, nil
 }
 
-func (p *PracticeBaseService) GetPracticesByStudentID(studentID int64) ([]dto.StudentPracticePreview, error) {
-	practices, err := p.practiceStorage.GetPracticesByStudentID(studentID)
+func (p *PracticeBaseService) GetPracticesByStudentID(studentID int64, params dto.GetWithPagination) ([]dto.StudentPracticePreview, int64, error) {
+	practices, count, err := p.practiceStorage.GetPracticesByStudentID(studentID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return practices, nil
+	return practices, count, nil
 }
 
 func (p *PracticeBaseService) UpdatePractice(updPractice dto.UpdatePractice) error {
@@ -201,6 +204,8 @@ func modelPracticeToDTO(
 		ID:                 practice.ID,
 		Title:              practice.Title,
 		Description:        utils.DBStringToOptional(practice.Description),
+		SubjectID:          utils.DBInt8ToOptional(practice.SubjectID),
+		HasAttempts:        practice.HasAttempts,
 		PracticeTemplateID: utils.DBInt8ToOptional(practice.PracticeTemplateID),
 		TutorID:            practice.TutorID,
 		StartTime:          utils.DBTimeToOptional(practice.StartTime),

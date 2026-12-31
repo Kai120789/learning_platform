@@ -11,7 +11,7 @@ import (
 
 type PracticeTemplateService interface {
 	CreatePracticeTemplate(newTemplate dto.CreatePracticeTemplate) (*dto.PracticeTemplate, error)
-	GetPracticeTemplates(tutorID int64) ([]dto.PracticeTemplate, error)
+	GetPracticeTemplates(tutorID int64, params dto.GetWithPagination) ([]dto.PracticeTemplate, int64, error)
 	GetPracticeTemplateByID(templateID, tutorID int64) (*dto.PracticeTemplate, error)
 	UpdatePracticeTemplate(upd dto.UpdatePracticeTemplate) error
 	DeleteOnePracticeTemplate(templateID, tutorID int64) error
@@ -26,6 +26,7 @@ func (p *PracticeGRPCServer) CreatePracticeTemplate(
 	newTemplate := dto.CreatePracticeTemplate{
 		Title:       in.GetTitle(),
 		Description: in.Description,
+		SubjectID:   in.SubjectId,
 		TutorID:     in.GetTutorId(),
 	}
 
@@ -53,7 +54,14 @@ func (p *PracticeGRPCServer) GetPracticeTemplates(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticeTemplatesRequest,
 ) (*practiceGRPC.GetPracticeTemplatesResponse, error) {
-	result, err := p.PracticeTemplateService.GetPracticeTemplates(in.GetTutorId())
+	params := dto.GetWithPagination{
+		Search:    in.GetSearch(),
+		Page:      in.GetPage(),
+		Limit:     in.GetLimit(),
+		SubjectID: in.SubjectId,
+	}
+
+	result, count, err := p.PracticeTemplateService.GetPracticeTemplates(in.GetTutorId(), params)
 	if err != nil {
 		p.logger.Error(
 			"failed to get practice templates",
@@ -63,7 +71,7 @@ func (p *PracticeGRPCServer) GetPracticeTemplates(
 		return nil, status.Error(codes.Internal, "failed to get practice templates")
 	}
 
-	res := &practiceGRPC.GetPracticeTemplatesResponse{}
+	res := &practiceGRPC.GetPracticeTemplatesResponse{Count: count}
 	for _, template := range result {
 		oneTemplate, err := p.practiceTemplateDtoToProto(template)
 		if err != nil {
@@ -108,6 +116,9 @@ func (p *PracticeGRPCServer) UpdatePracticeTemplate(
 		TutorID:            in.GetTutorId(),
 		Title:              in.Title,
 		Description:        in.Description,
+		SubjectID:          in.SubjectId,
+		ClearSubject:       in.GetClearSubject(),
+		ClearDescription:   in.GetClearDescription(),
 	}
 
 	err := p.PracticeTemplateService.UpdatePracticeTemplate(updTemplate)
@@ -201,6 +212,7 @@ func (p *PracticeGRPCServer) practiceTemplateDtoToProto(
 		Id:                    practiceTemplate.ID,
 		Title:                 practiceTemplate.Title,
 		Description:           practiceTemplate.Description,
+		SubjectId:             practiceTemplate.SubjectID,
 		TutorId:               practiceTemplate.TutorID,
 		PracticeTemplateItems: resPracticeTemplateItems,
 	}, nil

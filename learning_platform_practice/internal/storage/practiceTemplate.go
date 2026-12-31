@@ -23,9 +23,9 @@ func NewPracticeTemplateStorage(
 func (pt *PracticeTemplateStorage) CreatePracticeTemplate(newTemplate dto.CreatePracticeTemplate) (*models.PracticeTemplate, error) {
 	var template models.PracticeTemplate
 	query := `
-		INSERT INTO practice_templates (title, description, tutor_id)
-		VALUES ($1, $2, $3)
-		RETURNING id, title, description, tutor_id
+		INSERT INTO practice_templates (title, description, tutor_id, subject_id)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, title, description, tutor_id, subject_id
 	`
 
 	err := pt.conn.QueryRow(
@@ -34,11 +34,13 @@ func (pt *PracticeTemplateStorage) CreatePracticeTemplate(newTemplate dto.Create
 		newTemplate.Title,
 		newTemplate.Description,
 		newTemplate.TutorID,
+		newTemplate.SubjectID,
 	).Scan(
 		&template.ID,
 		&template.Title,
 		&template.Description,
 		&template.TutorID,
+		&template.SubjectID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create practice template: %w", err)
@@ -46,28 +48,38 @@ func (pt *PracticeTemplateStorage) CreatePracticeTemplate(newTemplate dto.Create
 	return &template, nil
 }
 
-func (pt *PracticeTemplateStorage) GetPracticeTemplates(tutorID int64) ([]models.PracticeTemplate, error) {
+func (pt *PracticeTemplateStorage) GetPracticeTemplates(tutorID int64, params dto.GetWithPagination) ([]models.PracticeTemplate, int64, error) {
 	var resPracticeTemplates []models.PracticeTemplate
+	var count int64
+	const filters = `
+		FROM practice_templates
+		WHERE tutor_id = $1
+		  AND ($2 = '' OR strpos(lower(concat_ws(' ', title, description)), lower($2)) > 0)
+		  AND ($3::bigint IS NULL OR subject_id = $3)
+	`
 	query := `
 		SELECT
 			id,
 			title,
 			description,
 			tutor_id,
+			subject_id,
 			created_at,
-			updated_at
-		FROM practice_templates
-		WHERE tutor_id = $1
+			updated_at,
+			COUNT(*) OVER ()
+	` + filters + `
 		ORDER BY id DESC
+		LIMIT NULLIF($4::bigint, 0) OFFSET $5
 	`
 
+	offset := (params.Page - 1) * params.Limit
 	rows, err := pt.conn.Query(
-		context.Background(),
-		query,
-		tutorID,
+		context.Background(), query,
+		tutorID, params.Search, params.SubjectID,
+		params.Limit, offset,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("get practice templates: %w", err)
+		return nil, 0, fmt.Errorf("get practice templates: %w", err)
 	}
 	defer rows.Close()
 
@@ -78,26 +90,38 @@ func (pt *PracticeTemplateStorage) GetPracticeTemplates(tutorID int64) ([]models
 			&onePracticeTemplate.Title,
 			&onePracticeTemplate.Description,
 			&onePracticeTemplate.TutorID,
+			&onePracticeTemplate.SubjectID,
 			&onePracticeTemplate.CreatedAt,
 			&onePracticeTemplate.UpdatedAt,
+			&count,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("scan one practice template: %w", err)
+			return nil, 0, fmt.Errorf("scan one practice template: %w", err)
 		}
 
 		resPracticeTemplates = append(resPracticeTemplates, onePracticeTemplate)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("read practice templates: %w", err)
+		return nil, 0, fmt.Errorf("read practice templates: %w", err)
 	}
 
-	return resPracticeTemplates, nil
+	if count == 0 && offset > 0 {
+		err = pt.conn.QueryRow(
+			context.Background(), "SELECT COUNT(*)"+filters,
+			tutorID, params.Search, params.SubjectID,
+		).Scan(&count)
+		if err != nil {
+			return nil, 0, fmt.Errorf("count practice templates: %w", err)
+		}
+	}
+
+	return resPracticeTemplates, count, nil
 }
 
 func (pt *PracticeTemplateStorage) GetPracticeTemplateByID(templateID, tutorID int64) (*models.PracticeTemplate, error) {
 	var template models.PracticeTemplate
 	query := `
-		SELECT id, title, description, tutor_id
+		SELECT id, title, description, tutor_id, subject_id
 		FROM practice_templates
 		WHERE id = $1 AND tutor_id = $2
 	`
@@ -112,6 +136,7 @@ func (pt *PracticeTemplateStorage) GetPracticeTemplateByID(templateID, tutorID i
 		&template.Title,
 		&template.Description,
 		&template.TutorID,
+		&template.SubjectID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get practice template: %w", err)
@@ -124,7 +149,8 @@ func (pt *PracticeTemplateStorage) UpdatePracticeTemplate(upd dto.UpdatePractice
 		UPDATE practice_templates
 		SET 
 		    title = COALESCE($3, title),
-		    description = COALESCE($4, description),
+		    description = CASE WHEN $7 THEN NULL ELSE COALESCE($4, description) END,
+		    subject_id = CASE WHEN $6 THEN NULL ELSE COALESCE($5, subject_id) END,
 		    updated_at = NOW()
 		WHERE id = $1 AND tutor_id = $2
 	`
@@ -135,6 +161,9 @@ func (pt *PracticeTemplateStorage) UpdatePracticeTemplate(upd dto.UpdatePractice
 		upd.TutorID,
 		upd.Title,
 		upd.Description,
+		upd.SubjectID,
+		upd.ClearSubject,
+		upd.ClearDescription,
 	)
 	if err != nil {
 		return fmt.Errorf("update practice template: %w", err)
@@ -167,8 +196,8 @@ func (pt *PracticeTemplateStorage) DuplicatePracticeTemplate(templateID, tutorID
 	var newID int64
 	query := `
 		WITH created AS (
-		    INSERT INTO practice_templates (title, description, tutor_id)
-		    SELECT title, description, tutor_id
+		    INSERT INTO practice_templates (title, description, tutor_id, subject_id)
+		    SELECT title, description, tutor_id, subject_id
 		    FROM practice_templates
 		    WHERE id = $1 AND tutor_id = $2
 		    RETURNING id

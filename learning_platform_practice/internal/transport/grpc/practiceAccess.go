@@ -13,7 +13,7 @@ import (
 
 type PracticeAccessService interface {
 	GrantPracticeAccess(practiceID, tutorID int64, studentIDs []int64) error
-	GetPracticeStudents(practiceID, tutorID int64) ([]dto.PracticeStudent, error)
+	GetPracticeStudents(practiceID, tutorID int64, params dto.GetWithPagination) ([]dto.PracticeStudent, int64, error)
 	RevokePracticeAccess(practiceID, tutorID int64, studentIDs []int64) error
 	UpdatePracticeUserDeadline(practiceID, tutorID, studentID int64, newDeadline *time.Time) error
 	GrantAdditionalAttempts(practiceID, tutorID, studentID, additionalAttempts int64) error
@@ -42,7 +42,14 @@ func (p *PracticeGRPCServer) GetPracticeStudents(
 	ctx context.Context,
 	in *practiceGRPC.GetPracticeStudentsRequest,
 ) (*practiceGRPC.GetPracticeStudentsResponse, error) {
-	students, err := p.PracticeAccessService.GetPracticeStudents(in.GetPracticeId(), in.GetTutorId())
+	params := dto.GetWithPagination{
+		Search:     in.GetSearch(),
+		Page:       in.GetPage(),
+		Limit:      in.GetLimit(),
+		StudentIDs: in.GetStudentIds(),
+	}
+
+	students, count, err := p.PracticeAccessService.GetPracticeStudents(in.GetPracticeId(), in.GetTutorId(), params)
 	if err != nil {
 		p.logger.Error(
 			"failed to get practice students",
@@ -66,6 +73,7 @@ func (p *PracticeGRPCServer) GetPracticeStudents(
 	}
 
 	return &practiceGRPC.GetPracticeStudentsResponse{
+		Count:    count,
 		Students: resPracticeStudents,
 	}, nil
 }

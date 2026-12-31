@@ -25,8 +25,8 @@ type PracticeAttemptStorage interface {
 	SavePracticeAnswers(practiceID, studentID, practiceAttemptID, revision int64, answers []dto.PracticeAnswerData) (int64, error)
 	SubmitPracticeAttempt(practiceID, studentID, practiceAttemptID, revision int64) (bool, error)
 	GetMyPracticeAttempts(practiceID, studentID int64) ([]dto.PracticeAttempt, error)
-	GetPendingPracticeAttempts(tutorID int64) ([]dto.PendingPracticeAttempt, error)
-	GetPracticeAttempts(practiceID, tutorID int64) ([]dto.PracticeAttempt, error)
+	GetPendingPracticeAttempts(tutorID int64, params dto.GetWithPagination) ([]dto.PendingPracticeAttempt, int64, error)
+	GetPracticeAttempts(practiceID, tutorID int64, params dto.GetWithPagination) ([]dto.PracticeAttempt, int64, error)
 	GetPracticeAttemptByID(practiceID, tutorID, practiceAttemptID int64) (*dto.PracticeAttempt, error)
 }
 
@@ -186,24 +186,25 @@ func (pat *PracticeAttemptService) GetPracticeAttemptResultByID(
 	return practice, attempt, nil
 }
 
-func (pat *PracticeAttemptService) GetPendingPracticeAttempts(tutorID int64) ([]dto.PendingPracticeAttempt, error) {
-	practiceAttempts, err := pat.practiceAttemptStorage.GetPendingPracticeAttempts(tutorID)
+func (pat *PracticeAttemptService) GetPendingPracticeAttempts(tutorID int64, params dto.GetWithPagination) ([]dto.PendingPracticeAttempt, int64, error) {
+	practiceAttempts, count, err := pat.practiceAttemptStorage.GetPendingPracticeAttempts(tutorID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return practiceAttempts, nil
+	return practiceAttempts, count, nil
 }
 
 func (pat *PracticeAttemptService) GetPracticeAttempts(
 	practiceID, tutorID int64,
-) ([]dto.PracticeAttempt, error) {
-	practiceAttempts, err := pat.practiceAttemptStorage.GetPracticeAttempts(practiceID, tutorID)
+	params dto.GetWithPagination,
+) ([]dto.PracticeAttempt, int64, error) {
+	practiceAttempts, count, err := pat.practiceAttemptStorage.GetPracticeAttempts(practiceID, tutorID, params)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return practiceAttempts, nil
+	return practiceAttempts, count, nil
 }
 
 func (pat *PracticeAttemptService) GetPracticeAttemptByID(

@@ -9,6 +9,7 @@ type StudentPracticePreview struct {
 	ID                 int64                       `json:"id"`
 	Title              string                      `json:"title"`
 	Description        *string                     `json:"description"`
+	SubjectID          *int64                      `json:"subject_id"`
 	TutorID            int64                       `json:"tutor_id"`
 	MaxAttempts        *int64                      `json:"max_attempts"`
 	AdditionalAttempts int64                       `json:"additional_attempts"`
