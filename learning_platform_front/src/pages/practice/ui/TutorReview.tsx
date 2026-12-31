@@ -1,13 +1,23 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Check, CloudCheck, LoaderCircle, Pencil, RotateCcw, Send } from "lucide-react"
+import {
+    Check,
+    ChevronDown,
+    CloudCheck,
+    LoaderCircle,
+    Minus,
+    Plus,
+    Pencil,
+    RotateCcw,
+    Send,
+} from "lucide-react"
 import { practiceApi, type Attempt, type Item } from "@/entities/practice/api"
 import { orderQuestions } from "@/entities/practice/attemptQuestions"
 import { initialAnswers } from "@/entities/practice/useAnswers"
 import { focusQuestion } from "@/entities/practice/questions"
 import { useReview } from "@/entities/practice/useReview"
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/Popover"
 import { Button } from "@/shared/ui/button"
-import { Input } from "@/shared/ui/Input"
 import { ReviewText } from "./Formula"
 import { useConfirm } from "@/shared/ui/confirmContext"
 import {
@@ -19,7 +29,7 @@ import {
     DialogFooter,
 } from "@/shared/ui/Dialog"
 import { AttemptLayout } from "./AttemptLayout"
-import { AttemptReview, AnswerKey, Feedback } from "./AttemptReview"
+import { AttemptReview, Feedback } from "./AttemptReview"
 
 type Props = { path: string; data: Attempt; prompts?: Item[] | null; reload: () => void }
 
@@ -151,6 +161,7 @@ function Editor({ path, data, reload, items, cancel }: Props & { items: Item[]; 
                 items={items}
                 answers={answers}
                 grading={progress}
+                solution="tutor"
                 review={data}
                 locked={busy}
                 timer={<strong className="num text-sm">{t("practice.points", { count: score })}</strong>}
@@ -224,11 +235,9 @@ function Editor({ path, data, reload, items, cancel }: Props & { items: Item[]; 
                 renderExtra={(item) => {
                     const mark = marks[item.id]
                     const entry = entries.get(item.id)
-                    const numeric = item.grading_type !== "NONE"
                     const number = items.indexOf(item) + 1
                     return (
                         <>
-                            <AnswerKey item={item} showOrder />
                             {entry && mark && item.type !== "THEORY" && (
                                 <>
                                     <Feedback
@@ -254,41 +263,19 @@ function Editor({ path, data, reload, items, cancel }: Props & { items: Item[]; 
                                             )
                                         }
                                     />
-                                    <div className="space-y-3 border-t pt-4">
-                                        {numeric && (
-                                            <div className="flex flex-wrap items-center gap-2 text-sm">
-                                                <label
-                                                    className="mr-1 font-medium"
-                                                    htmlFor={"grade-" + item.id}
-                                                >
+                                    <div className="border-t pt-4">
+                                        {item.grading_type !== "NONE" && (
+                                            <div className="mb-2 -mt-1 flex items-center justify-between gap-2">
+                                                <span className="text-sm font-medium">
                                                     {t("review.grade")}
-                                                </label>
-                                                {item.max_score != null && item.max_score <= 6 ? (
-                                                    Array.from({ length: item.max_score + 1 }, (_, i) => (
-                                                        <Button
-                                                            key={i}
-                                                            size="icon-sm"
-                                                            className="num"
-                                                            variant={mark.score === i ? "default" : "outline"}
-                                                            disabled={busy}
-                                                            aria-label={t("review.gradeLabel", {
-                                                                n: number,
-                                                                score: i,
-                                                            })}
-                                                            aria-pressed={mark.score === i}
-                                                            onClick={() => change(item.id, { score: i })}
-                                                        >
-                                                            {i}
-                                                        </Button>
-                                                    ))
-                                                ) : (
-                                                    <ScoreInput
-                                                        id={item.id}
-                                                        score={mark.score}
-                                                        max={item.max_score}
-                                                        onChange={(score) => change(item.id, { score })}
-                                                    />
-                                                )}
+                                                </span>
+                                                <ScoreInput
+                                                    number={number}
+                                                    score={mark.score}
+                                                    max={item.max_score}
+                                                    disabled={busy}
+                                                    onChange={(score) => change(item.id, { score }, true)}
+                                                />
                                             </div>
                                         )}
                                         <ReviewText
@@ -299,7 +286,7 @@ function Editor({ path, data, reload, items, cancel }: Props & { items: Item[]; 
                                             update={(text) => change(item.id, { review_comment: text }, true)}
                                         />
                                         {deferred.some((entry) => entry.practice_item_id === item.id) && (
-                                            <p className="text-xs text-muted-foreground">
+                                            <p className="mt-3 text-xs text-muted-foreground">
                                                 {t("review.localNote")}
                                             </p>
                                         )}
@@ -409,42 +396,144 @@ function Editor({ path, data, reload, items, cancel }: Props & { items: Item[]; 
 }
 
 function ScoreInput({
-    id,
+    number,
     score,
     max,
+    disabled,
     onChange,
 }: {
-    id: number
+    number: number
     score: number | null
     max: number | null
+    disabled: boolean
     onChange: (score: number) => void
 }) {
     const { t } = useTranslation()
-    const [value, setValue] = useState(score == null ? "" : String(score))
+    const input = useRef<HTMLInputElement>(null)
+    const [open, setOpen] = useState(false)
+    const [empty, setEmpty] = useState(false)
+    const label = t("review.gradeLabel", { n: number })
+    const value = empty ? null : score
+    const caption =
+        score == null
+            ? t("review.setScore")
+            : max == null
+              ? t("practice.points", { count: score })
+              : t("review.scoreOf", { score, max })
+
+    function set(value: number, close = false) {
+        if (!Number.isSafeInteger(value) || value < 0 || (max != null && value > max)) return
+        setEmpty(false)
+        if (value !== score) onChange(value)
+        if (close) setOpen(false)
+    }
+
     return (
-        <div className="flex items-center gap-2">
-            <Input
-                id={"grade-" + id}
-                className="w-20"
-                inputMode="numeric"
-                placeholder="–"
-                value={value}
-                onChange={(e) => {
-                    const text = e.target.value
-                    if (
-                        !/^\d*$/.test(text) ||
-                        !Number.isSafeInteger(Number(text)) ||
-                        (max != null && Number(text) > max)
-                    )
-                        return
-                    setValue(text)
-                    if (text) onChange(Number(text))
+        <Popover
+            open={open && !disabled}
+            onOpenChange={(v) => {
+                setOpen(v)
+                setEmpty(false)
+            }}
+        >
+            <PopoverTrigger asChild>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="num text-primary hover:bg-accent aria-expanded:bg-accent"
+                    disabled={disabled}
+                    aria-label={label + ", " + caption}
+                >
+                    {caption}
+                    <ChevronDown className="size-3.5" />
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent
+                align="end"
+                sideOffset={6}
+                collisionPadding={12}
+                aria-label={label}
+                className="w-56 gap-3 p-3.5"
+                onOpenAutoFocus={(e) => {
+                    e.preventDefault()
+                    if (!window.matchMedia("(pointer: coarse)").matches) input.current?.focus()
                 }}
-                onBlur={() => {
-                    if (!value && score != null) setValue(String(score))
-                }}
-            />
-            {max != null && <span className="text-muted-foreground">{t("review.max", { max })}</span>}
-        </div>
+            >
+                <div className="font-medium">{t("review.grade")}</div>
+                <div className="flex items-center justify-between rounded-[10px] border border-input p-0.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15">
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("review.less")}
+                        disabled={score == null || score === 0}
+                        onClick={() => set((score ?? 0) - 1)}
+                    >
+                        <Minus />
+                    </Button>
+                    <label className="num flex min-w-0 flex-1 cursor-text items-baseline justify-center gap-1.5 text-muted-foreground">
+                        <input
+                            ref={input}
+                            type="text"
+                            role="spinbutton"
+                            aria-label={label}
+                            aria-valuemin={0}
+                            aria-valuemax={max ?? undefined}
+                            aria-valuenow={value ?? undefined}
+                            inputMode="numeric"
+                            autoComplete="off"
+                            className="min-w-[2ch] bg-transparent text-center text-base font-semibold text-foreground outline-none placeholder:text-muted-foreground"
+                            style={{ width: String(value ?? "").length + "ch" }}
+                            value={value ?? ""}
+                            placeholder="–"
+                            onFocus={(e) => e.currentTarget.select()}
+                            onBlur={() => setEmpty(false)}
+                            onChange={(e) => {
+                                const text = e.target.value
+                                if (!text) setEmpty(true)
+                                else if (/^\d+$/.test(text)) set(Number(text))
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                    e.preventDefault()
+                                    setOpen(false)
+                                }
+                                if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return
+                                e.preventDefault()
+                                set((value ?? 0) + (e.key === "ArrowUp" ? 1 : -1))
+                            }}
+                        />
+                        {max != null && <span>/ {max}</span>}
+                    </label>
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("review.more")}
+                        disabled={(score ?? 0) >= (max ?? Number.MAX_SAFE_INTEGER)}
+                        onClick={() => set((score ?? 0) + 1)}
+                    >
+                        <Plus />
+                    </Button>
+                </div>
+                <div className="flex gap-2">
+                    <Button
+                        className="flex-1"
+                        variant="outline"
+                        type="button"
+                        size="sm"
+                        onClick={() => set(0, true)}
+                    >
+                        {t("practice.points", { count: 0 })}
+                    </Button>
+                    {max != null && max > 0 && (
+                        <Button type="button" size="sm" className="flex-1" onClick={() => set(max, true)}>
+                            {t("review.fullScore")}
+                        </Button>
+                    )}
+                </div>
+            </PopoverContent>
+        </Popover>
     )
 }

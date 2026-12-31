@@ -1,5 +1,6 @@
+import { promptSummary } from "./math"
 import { TemplatePicker } from "./TemplatePicker"
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
@@ -57,7 +58,8 @@ import { TutorAttempts } from "./TutorAttempts"
 import { StudentPractice } from "./StudentPractice"
 import { CreatePracticeDialog } from "./CreatePracticeDialog"
 import { PracticeOptions } from "./PracticeOptions"
-import { ItemEditor } from "./ItemEditor"
+
+const ItemEditor = lazy(() => import("./ItemEditor").then(({ ItemEditor }) => ({ default: ItemEditor })))
 
 export default function PracticeDetailPage() {
     const id = Number(useParams().practiceId)
@@ -168,7 +170,7 @@ function Editor({ id, template }: { id: number; template: boolean }) {
         if (
             !(await confirm({
                 title: t(item ? "practice.removeItem" : "practice.removeRow"),
-                description: item ? String(item.content.text ?? "") : row?.title,
+                description: item ? promptSummary(item.content.text, t("exercise.formula")) : row?.title,
                 confirmText: t("practice.delete"),
                 tone: "danger",
             }))
@@ -556,41 +558,43 @@ function Editor({ id, template }: { id: number; template: boolean }) {
                 />
             ) : (
                 dialog && (
-                    <ItemEditor
-                        path={path}
-                        started={started}
-                        checkAttempts={checkAttempts}
-                        item={dialog === "new" ? undefined : dialog}
-                        close={() => {
-                            setInsertAfter(undefined)
-                            setDialog(null)
-                        }}
-                        reload={async (created?: Item) => {
-                            if (
-                                insertAfter === undefined ||
-                                insertAfter >= items.length - 1 ||
-                                !created?.id
-                            ) {
-                                reload()
-                                return
-                            }
-                            const next = [...items]
-                            next.splice(insertAfter + 1, 0, created)
-                            await run(async () => {
-                                setOrder({ source: row, items: next, moved: created.id })
-                                try {
-                                    await practiceApi.reorder(
-                                        path,
-                                        template,
-                                        next.map((i) => i.id),
-                                    )
-                                } catch {
-                                    setOrder(null)
-                                    setError("practice.orderNotSaved")
+                    <Suspense fallback={<LoaderCircle className="fixed top-1/2 left-1/2 animate-spin" />}>
+                        <ItemEditor
+                            path={path}
+                            started={started}
+                            checkAttempts={checkAttempts}
+                            item={dialog === "new" ? undefined : dialog}
+                            close={() => {
+                                setInsertAfter(undefined)
+                                setDialog(null)
+                            }}
+                            reload={async (created?: Item) => {
+                                if (
+                                    insertAfter === undefined ||
+                                    insertAfter >= items.length - 1 ||
+                                    !created?.id
+                                ) {
+                                    reload()
+                                    return
                                 }
-                            })
-                        }}
-                    />
+                                const next = [...items]
+                                next.splice(insertAfter + 1, 0, created)
+                                await run(async () => {
+                                    setOrder({ source: row, items: next, moved: created.id })
+                                    try {
+                                        await practiceApi.reorder(
+                                            path,
+                                            template,
+                                            next.map((i) => i.id),
+                                        )
+                                    } catch {
+                                        setOrder(null)
+                                        setError("practice.orderNotSaved")
+                                    }
+                                })
+                            }}
+                        />
+                    </Suspense>
                 )
             )}
         </>
@@ -729,7 +733,7 @@ function Outline({ items, jump }: { items: Item[]; jump: React.RefObject<number 
                     <li className="shrink-0" key={item.id}>
                         <a
                             href={"#question-" + item.id}
-                            title={String(item.content.text ?? "")}
+                            title={promptSummary(item.content.text, t("exercise.formula"))}
                             aria-current={active === item.id ? "location" : undefined}
                             aria-label={index + 1 + ". " + t("practice." + item.type)}
                             onClick={(event) => {

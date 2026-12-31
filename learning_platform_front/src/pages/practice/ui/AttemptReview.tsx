@@ -31,12 +31,10 @@ export function AttemptReview({ attempt: data, prompts, tutor, showKeys, control
                     items={items}
                     answers={initialAnswers(data)}
                     review={data}
+                    solution={tutor ? "tutor" : showKeys ? "student" : undefined}
                     controls={controls}
                     renderExtra={(item) => (
-                        <>
-                            <AnswerKey item={item} showOrder={tutor || showKeys} />
-                            <Feedback entry={entries.get(item.id)} audio={item.type === "AUDIO_ANSWER"} />
-                        </>
+                        <Feedback entry={entries.get(item.id)} audio={item.type === "AUDIO_ANSWER"} />
                     )}
                 />
             ) : (
@@ -56,31 +54,9 @@ function ReviewComment({ text }: { text: string }) {
                 <MessageSquareText className="size-4 text-muted-foreground" />
                 {t("attempt.teacherComment")}
             </p>
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
-        </div>
-    )
-}
-
-export function AnswerKey({ item, showOrder }: { item: Item; showOrder?: boolean }) {
-    const { t } = useTranslation()
-    const { correct, options, answer, pairs } = item.content
-    let values: string[] = []
-    if (Array.isArray(correct) && Array.isArray(options))
-        values = correct.map((i) => options[i]).filter(Boolean)
-    else if (item.type === "ORDERING" && Array.isArray(options) && showOrder) values = options.map(String)
-    else if (item.type !== "FILL_GAPS_SELECT" && Array.isArray(pairs))
-        values = pairs.map((pair) => (item.type === "MATCHING" ? pair.join(" – ") : pair[0]))
-    else if (answer != null && String(answer).trim()) values = [String(answer)]
-    if (!values.length) return null
-    return (
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm [overflow-wrap:anywhere]">
-            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
-                <CheckCircle2 className="size-4" />
-                {t("practice.correct")}
-            </span>
-            <span>
-                <MathText text={values.join(" · ")} />
-            </span>
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <MathText text={text} />
+            </p>
         </div>
     )
 }
@@ -141,10 +117,10 @@ export function Feedback({
                             href={url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-2 text-accent-foreground hover:underline"
+                            className="inline-flex max-w-full items-center gap-2 text-accent-foreground hover:underline"
                         >
                             <Paperclip className="size-4 shrink-0" />
-                            {name}
+                            <span className="min-w-0">{name}</span>
                         </a>
                     </div>
                 )

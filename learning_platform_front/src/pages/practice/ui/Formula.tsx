@@ -1,31 +1,17 @@
-import { useRef, useState, type ComponentProps, type RefObject } from "react"
+import { lazy, Suspense, useRef, useState, type ComponentProps } from "react"
+import { Sigma, LoaderCircle } from "lucide-react"
+import type { EditorView } from "@codemirror/view"
+import { Button } from "@/shared/ui/button"
+import { cn } from "@/shared/lib/utils"
 import { useTranslation } from "react-i18next"
-import { Sigma } from "lucide-react"
-import katex from "katex"
 import "katex/dist/katex.min.css"
 import { Textarea } from "@/shared/ui/Textarea"
-
-const expression = /(\$\$[^$]+\$\$|\$[^$\n]+\$)/g
+import { formulaPattern, renderFormula } from "./math"
 
 function Formula({ code }: { code: string }) {
     const { t } = useTranslation()
-    let html
-    try {
-        const displayMode = code.startsWith("$$")
-        html = katex.renderToString(displayMode ? code.slice(2, -2) : code.slice(1, -1), {
-            displayMode,
-            trust: false,
-            maxSize: 10,
-            maxExpand: 300,
-            throwOnError: true,
-        })
-    } catch {
-        return (
-            <code className="text-destructive" title={t("exercise.invalidMath")}>
-                {code}
-            </code>
-        )
-    }
+    const html = renderFormula(code)
+    if (!html) return <span className="text-destructive">{t("exercise.invalidMath")}</span>
     return (
         <span
             className={
@@ -39,93 +25,84 @@ function Formula({ code }: { code: string }) {
 }
 
 export function MathText({ text }: { text: string }) {
-    return <>{text.split(expression).map((part, i) => (i % 2 ? <Formula key={i} code={part} /> : part))}</>
+    return (
+        <>{text.split(formulaPattern).map((part, i) => (i % 2 ? <Formula key={i} code={part} /> : part))}</>
+    )
 }
 
-export function FormulaTools({
-    target,
-    update,
-}: {
-    target: RefObject<HTMLTextAreaElement | null>
-    update: (s: string, caret: number) => void
-}) {
+const RichEditor = lazy(() =>
+    import("./PromptEditor").then(({ PromptEditor }) => ({ default: PromptEditor })),
+)
+
+export function ReviewFormulaButton({ open }: { open: () => void }) {
     const { t } = useTranslation()
-    const [expanded, toggle] = useState(false)
-    function insert(template: string) {
-        const input = target.current
-        if (!input) return
-        const { selectionStart: start, selectionEnd: end, value } = input
-        const selected = value.slice(start, end)
-        if (selected.includes("___") || selected.includes("$")) return
-        const arg = selected || "x"
-        const body = template.replace("@", () => arg)
-        const inside = value.slice(0, start).split("\n").pop()!.split("$").length % 2 === 0
-        const inserted = inside ? body : "$" + body + "$"
-        const at = start + template.indexOf("@") + (inside ? 0 : 1)
-        update(value.slice(0, start) + inserted + value.slice(end), at)
-        queueMicrotask(() => {
-            input.focus()
-            input.setSelectionRange(at, at + arg.length)
-        })
-    }
     return (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-            <button
-                type="button"
-                className="inline-flex cursor-pointer items-center gap-1 py-1 hover:text-accent-foreground"
-                aria-expanded={expanded}
-                onClick={() => toggle(!expanded)}
-            >
-                <Sigma className="size-4" />
-                {t("exercise.formula")}
-            </button>
-            {expanded && (
-                <>
-                    {[
-                        ["a/b", "\\frac{@}{2}"],
-                        ["x²", "{@}^2"],
-                        ["√x", "\\sqrt{@}"],
-                        ["x₁", "{@}_1"],
-                        ["LaTeX", "@"],
-                    ].map(([label, form]) => (
-                        <button
-                            key={label}
-                            type="button"
-                            className="min-w-8 cursor-pointer rounded-md border bg-card px-2 py-1 font-medium text-foreground hover:bg-accent"
-                            onClick={() => insert(form)}
-                        >
-                            {label}
-                        </button>
-                    ))}
-                    <span className="basis-full">{t("exercise.mathHint")}</span>
-                </>
-            )}
-        </div>
+        <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            className="absolute right-1.5 top-1.5 text-muted-foreground opacity-0 group-focus-within/math:opacity-100 group-hover/math:opacity-100 [@media(pointer:coarse)]:opacity-100"
+            title={t("exercise.formula")}
+            aria-label={t("exercise.formula")}
+            aria-haspopup="dialog"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={open}
+        >
+            <Sigma />
+        </Button>
     )
 }
 
 export function ReviewText({
     value,
     update,
+    className,
     ...props
 }: Omit<ComponentProps<typeof Textarea>, "value" | "onChange"> & {
     value: string
     update: (v: string) => void
 }) {
-    const target = useRef<HTMLTextAreaElement>(null)
+    const { t } = useTranslation()
+    const plain = useRef<HTMLTextAreaElement>(null)
+    const editorRef = useRef<EditorView>(null)
+    const [insertAt, setInsertAt] = useState<number>()
+    const [hasMath] = useState(() => value.search(formulaPattern) >= 0)
+    // Keep ordinary comments lightweight, even in a long submission.
+    if (hasMath || insertAt != null)
+        return (
+            <Suspense fallback={<LoaderCircle className="size-4 animate-spin" />}>
+                <RichEditor
+                    editorRef={editorRef}
+                    value={value}
+                    change={update}
+                    compact
+                    initialInsert={insertAt}
+                    id={props.id}
+                    label={props["aria-label"] ?? props.placeholder ?? t("review.general")}
+                    placeholder={props.placeholder ?? ""}
+                    disabled={!!props.disabled}
+                    className={cn(
+                        className,
+                        props.rows === 4
+                            ? "[--prompt-height:7rem]"
+                            : props.rows === 3
+                              ? "[--prompt-height:5.25rem]"
+                              : "[--prompt-height:4rem]",
+                    )}
+                />
+            </Suspense>
+        )
     return (
-        <div className="space-y-1">
+        <div className={cn("group/math relative", className)}>
             <Textarea
                 {...props}
-                ref={target}
+                className="pr-10"
+                ref={plain}
                 value={value}
                 onChange={(event) => update(event.target.value)}
             />
-            <FormulaTools target={target} update={update} />
-            {value.includes("$") && (
-                <div className="whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-sm [overflow-wrap:anywhere]">
-                    <MathText text={value} />
-                </div>
+            {!props.disabled && (
+                <ReviewFormulaButton open={() => setInsertAt(plain.current?.selectionEnd ?? value.length)} />
             )}
         </div>
     )

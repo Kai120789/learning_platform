@@ -1,4 +1,5 @@
-import { FormulaTools } from "./Formula"
+import { PromptEditor } from "./PromptEditor"
+import type { EditorView } from "@codemirror/view"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { TextCursorInput, Eye, RotateCcw, LoaderCircle } from "lucide-react"
@@ -8,7 +9,6 @@ import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/Input"
 import { NativeSelect } from "@/shared/ui/NativeSelect"
-import { Textarea } from "@/shared/ui/Textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/Dialog"
 import { AnswerFields, MatchFields } from "./AnswerFields"
 import { GapFields } from "./GapFields"
@@ -62,7 +62,7 @@ export function ItemEditor({
     const [active, setActive] = useState(0)
     const [showPreview, setShowPreview] = useState(false)
     const [reset, setReset] = useState(0)
-    const prompt = useRef<HTMLTextAreaElement>(null)
+    const prompt = useRef<EditorView>(null)
     const [ids, setIDs] = useState(item ? mediaIDs(item) : [])
     const [files, setFiles] = useState<File[]>([])
     const [recording, setRecording] = useState(false)
@@ -109,19 +109,20 @@ export function ItemEditor({
     }
 
     function replace(from: number, to: number, value: string) {
-        setText(text.slice(0, from) + value + text.slice(to))
-        setError("")
-        requestAnimationFrame(() => {
-            prompt.current?.focus()
-            prompt.current?.setSelectionRange(from + value.length, from + value.length)
+        prompt.current?.dispatch({
+            changes: { from, to, insert: value },
+            selection: { anchor: from + value.length },
+            scrollIntoView: true,
         })
+        prompt.current?.focus()
     }
 
     function insertGap() {
         const input = prompt.current
         if (!input) return
-        const { selectionStart: start, selectionEnd: end } = input
+        const { from: start, to: end } = input.state.selection.main
         const part = text.slice(start, end)
+        if (part.includes("$")) return
         const word = part.trim()
         const from = word ? start + part.indexOf(word) : start
         const to = from + word.length
@@ -132,9 +133,9 @@ export function ItemEditor({
             return
         }
         const index = positions.filter((pos) => pos < from).length
+        replace(from, to, marker)
         setGaps([...gaps.slice(0, index), [word, ""], ...gaps.slice(index)])
         setActive(index)
-        replace(from, to, marker)
     }
 
     function removeGap() {
@@ -267,9 +268,7 @@ export function ItemEditor({
                             </div>
                             <div className="space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-1">
-                                    <label htmlFor="question-text" className="font-medium">
-                                        {t("practice.prompt")}
-                                    </label>
+                                    <span className="font-medium">{t("practice.prompt")}</span>
                                     {gap && (
                                         <Button
                                             variant="secondary"
@@ -284,39 +283,26 @@ export function ItemEditor({
                                         </Button>
                                     )}
                                 </div>
-                                <Textarea
-                                    onClick={(e) => {
+                                <PromptEditor
+                                    editorRef={prompt}
+                                    value={text}
+                                    disabled={busy}
+                                    change={editText}
+                                    onCaret={(caret) => {
                                         if (!gap) return
-                                        const caret = e.currentTarget.selectionStart
                                         const index = Array.from(text.matchAll(/___/g)).findIndex(
                                             (m) => caret >= m.index && caret <= m.index + marker.length,
                                         )
                                         if (index >= 0) setActive(index)
                                     }}
-                                    ref={prompt}
-                                    id="question-text"
-                                    name="text"
                                     className={cn(
-                                        "field-sizing-content min-h-[84px] max-h-80",
-                                        kind === "THEORY" && "min-h-56",
-                                        (kind === "OPEN_ANSWER" || kind === "AUDIO_ANSWER") && "min-h-32",
+                                        "[--prompt-height:84px]",
+                                        kind === "THEORY" && "[--prompt-height:14rem]",
+                                        (kind === "OPEN_ANSWER" || kind === "AUDIO_ANSWER") &&
+                                            "[--prompt-height:8rem]",
                                     )}
-                                    rows={
-                                        kind === "THEORY"
-                                            ? 10
-                                            : kind === "OPEN_ANSWER" || kind === "AUDIO_ANSWER"
-                                              ? 5
-                                              : gap
-                                                ? 4
-                                                : 3
-                                    }
-                                    required
-                                    value={text}
-                                    onChange={(e) => editText(e.target.value, e.target.selectionStart)}
                                     placeholder={t(gap ? "practice.gapSample" : "practice.promptHint")}
-                                />
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                    <FormulaTools target={prompt} update={editText} />
+                                >
                                     {gap && (
                                         <Button
                                             variant="ghost"
@@ -346,7 +332,7 @@ export function ItemEditor({
                                             {t("exercise.number")}
                                         </Button>
                                     )}
-                                </div>
+                                </PromptEditor>
                                 {gap && (
                                     <p className="text-[13px] leading-5 text-muted-foreground">
                                         {t("practice.gapHelp")}

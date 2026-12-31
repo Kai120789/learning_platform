@@ -1,3 +1,4 @@
+import { promptSummary } from "./math"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Check } from "lucide-react"
@@ -56,6 +57,7 @@ type Props = {
     children?: ReactNode
     attemptId?: number
     review?: Attempt
+    solution?: "student" | "tutor"
     grading?: { done: number; total: number; scores: Record<number, { score: number | null }> }
 }
 
@@ -70,6 +72,7 @@ export function AttemptLayout({
     children,
     attemptId,
     review,
+    solution,
     grading,
 }: Props) {
     const { t } = useTranslation()
@@ -140,7 +143,7 @@ export function AttemptLayout({
                                           " · " +
                                           t("practice." + item.type)
                                 }
-                                title={String(item.content.text ?? "")}
+                                title={promptSummary(item.content.text, t("exercise.formula"))}
                                 onClick={() => jump(item.id)}
                                 className={cn(
                                     "relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border text-[13px] font-medium tabular-nums outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring xl:h-9 xl:w-full",
@@ -171,7 +174,7 @@ export function AttemptLayout({
                     const draft = answers[item.id]
                     const n = index + 1
                     const theory = item.type === "THEORY"
-                    const score = grading ? grading.scores[item.id]?.score : scores.get(item.id)
+                    const score = scores.get(item.id)
                     const skipped = !theory && review && !hasAnswer(draft)
                     const points =
                         score != null && item.max_score != null
@@ -189,18 +192,20 @@ export function AttemptLayout({
                             id={"task-" + item.id}
                             className={cn(
                                 grading && "max-xl:scroll-mt-[17rem]",
-                                "scroll-mt-[13.5rem] space-y-4 rounded-xl border p-4 outline-none sm:p-5 lg:scroll-mt-40 xl:scroll-mt-6",
+                                "min-w-0 scroll-mt-[13.5rem] space-y-4 rounded-xl border p-4 outline-none sm:p-5 lg:scroll-mt-40 xl:scroll-mt-6",
                                 theory && "bg-surface-2",
                             )}
                         >
-                            <header className="flex flex-wrap items-center gap-2 text-sm">
-                                <span className="mr-1 grid size-7 shrink-0 place-items-center rounded-lg bg-accent font-semibold text-accent-foreground">
+                            <header className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 text-sm sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
+                                <span className="mr-1 grid size-7 place-items-center rounded-lg bg-accent font-semibold text-accent-foreground">
                                     {n}
                                 </span>
                                 <QuestionIcon kind={item.type} className="text-muted-foreground" />
-                                <h2 className="min-w-0 flex-1 font-medium">{t("practice." + item.type)}</h2>
-                                {!theory && points && (
-                                    <span className="ml-auto shrink-0 text-[13px] text-muted-foreground">
+                                <h2 className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                                    {t("practice." + item.type)}
+                                </h2>
+                                {!grading && !theory && points && (
+                                    <span className="col-start-3 text-[13px] text-muted-foreground sm:col-start-4">
                                         {review && score == null
                                             ? t("attempt.maxPoints", { points })
                                             : points}
@@ -213,6 +218,7 @@ export function AttemptLayout({
                                 content={item.content}
                                 preview={!review}
                                 readOnly={!!review}
+                                solution={solution}
                                 answer={draft?.answer}
                                 onAnswer={onAnswer && ((answer) => onAnswer(item.id, answer))}
                             />

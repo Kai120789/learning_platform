@@ -1,6 +1,18 @@
 import { Fragment, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowDown, ArrowUp, Check, ChevronDown, Circle, GripVertical, Mic, Square, Star } from "lucide-react"
+import {
+    ArrowDown,
+    ArrowUp,
+    Check,
+    CheckCircle2,
+    ChevronDown,
+    Circle,
+    GripVertical,
+    Mic,
+    Square,
+    Star,
+    X,
+} from "lucide-react"
 import type { Answer, Kind } from "@/entities/practice/api"
 import { ReorderHandle } from "./ReorderHandle"
 import { isGap, marker, moveEntry, readGaps, readPairs } from "@/entities/practice/questions"
@@ -18,13 +30,24 @@ type Props = {
     content: Record<string, unknown>
     preview?: boolean
     readOnly?: boolean
+    solution?: "student" | "tutor"
     answer?: Answer
     onAnswer?: (answer: Answer) => void
     activeGap?: number
     onGapFocus?: (i: number) => void
 }
 
-function GapText({ kind, content, preview, readOnly, activeGap, onGapFocus, answer, onAnswer }: Props) {
+function GapText({
+    kind,
+    content,
+    preview,
+    readOnly,
+    solution,
+    activeGap,
+    onGapFocus,
+    answer,
+    onAnswer,
+}: Props) {
     const { t } = useTranslation()
     const gaps = readGaps(content)
     function setGap(index: number, value: string) {
@@ -44,7 +67,7 @@ function GapText({ kind, content, preview, readOnly, activeGap, onGapFocus, answ
                         ? (content.gapOptions[i] as string[])
                         : gaps[i]
                     const key =
-                        readOnly && kind === "FILL_GAPS_SELECT" && Array.isArray(content.pairs)
+                        readOnly && solution && Array.isArray(content.pairs)
                             ? content.pairs[i]?.[0]
                             : undefined
                     const number = t("practice.gap") + " " + (i + 1)
@@ -54,24 +77,25 @@ function GapText({ kind, content, preview, readOnly, activeGap, onGapFocus, answ
                             <MathText text={part} />
                             {row &&
                                 (!preview ? (
-                                    <span
-                                        className={cn(
-                                            "mx-1 inline-block max-w-[calc(100%-0.5rem)] rounded-lg bg-accent px-2.5 py-1 align-middle text-sm font-medium text-accent-foreground",
-                                            key && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-                                        )}
-                                    >
-                                        {key && key !== answer?.gaps?.[i] ? (
-                                            <>
-                                                <del className="mr-2 text-red-600 dark:text-red-300">
-                                                    {answer?.gaps?.[i] || "___"}
+                                    <span className="mx-1 inline-flex max-w-[calc(100%-0.5rem)] flex-wrap items-baseline gap-1 align-baseline text-sm font-medium leading-5">
+                                        {key &&
+                                            answer?.gaps?.[i]?.trim() &&
+                                            key.trim() !== answer.gaps[i].trim() && (
+                                                <del className="min-w-0 rounded-md bg-muted px-2 py-1 text-muted-foreground">
+                                                    {answer.gaps[i]}
                                                 </del>
-                                                {key}
-                                            </>
-                                        ) : readOnly ? (
-                                            answer?.gaps?.[i] || "___"
-                                        ) : (
-                                            row[0] || number
-                                        )}
+                                            )}
+                                        <span
+                                            className={cn(
+                                                "min-w-0 rounded-md px-2 py-1",
+                                                key
+                                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                                    : "bg-accent text-accent-foreground",
+                                            )}
+                                        >
+                                            {key ||
+                                                (readOnly ? answer?.gaps?.[i] || "___" : row[0] || number)}
+                                        </span>
                                     </span>
                                 ) : kind === "FILL_GAPS_SELECT" ? (
                                     <span className="relative mx-1 inline-grid max-w-[calc(100%-0.5rem)] align-middle text-sm leading-5">
@@ -194,6 +218,78 @@ function Order({
     )
 }
 
+function AnswerComparison({
+    rows,
+    type,
+    label,
+}: {
+    rows: string[][]
+    type: "pairs" | "order" | "short"
+    label: string
+}) {
+    const matching = type === "pairs"
+    const { t } = useTranslation()
+    const columns =
+        type === "short"
+            ? "grid-cols-2"
+            : matching
+              ? "sm:grid-cols-3"
+              : "grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)]"
+    return (
+        <div className="divide-y overflow-hidden rounded-[10px] border">
+            <div
+                className={cn(
+                    "grid grid-cols-2 items-center bg-surface-2 text-[13px] font-medium text-muted-foreground",
+                    columns,
+                )}
+            >
+                {type !== "short" && (
+                    <span className={cn("px-2 py-2 sm:px-3", matching && "hidden sm:block")}>
+                        {matching ? t("review.prompt") : "№"}
+                    </span>
+                )}
+                <span className="px-2 py-2 sm:px-3">{label}</span>
+                <span className="px-2 py-2 sm:px-3">{t("practice.correct")}</span>
+            </div>
+            {rows.map(([prompt, actual, expected], index) => {
+                const mismatch = type !== "short" && expected && actual !== expected
+                return (
+                    <div key={index} className={cn("grid grid-cols-2 items-center", columns)}>
+                        {type !== "short" && (
+                            <span
+                                className={cn(
+                                    "min-w-0 px-2 py-2 sm:px-3",
+                                    matching
+                                        ? "font-medium max-sm:col-span-2 max-sm:pb-0"
+                                        : "num text-muted-foreground",
+                                )}
+                            >
+                                <MathText text={prompt} />
+                            </span>
+                        )}
+                        <div
+                            className={cn(
+                                "flex min-w-0 items-center gap-1.5 px-2 py-2.5 sm:px-3",
+                                mismatch ? "text-destructive" : "text-accent-foreground",
+                            )}
+                        >
+                            <span className="min-w-0">
+                                <MathText text={actual || "—"} />
+                            </span>
+                            {mismatch && (
+                                <X className="size-3.5 shrink-0" aria-label={t("review.mismatch")} />
+                            )}
+                        </div>
+                        <span className="min-w-0 px-2 py-2.5 sm:px-3">
+                            <MathText text={expected || "—"} />
+                        </span>
+                    </div>
+                )
+            })}
+        </div>
+    )
+}
+
 export function QuestionView({
     className,
     kind,
@@ -201,6 +297,7 @@ export function QuestionView({
     seed = 1,
     preview = false,
     readOnly = false,
+    solution,
     activeGap,
     onGapFocus,
     answer,
@@ -212,7 +309,14 @@ export function QuestionView({
     const text = String(content.text ?? "")
     const options = Array.isArray(content.options) ? content.options.map(String) : []
     const correct = Array.isArray(content.correct) ? content.correct : []
-    const pairs = Array.isArray(content.left) ? content.left.map((x) => [String(x), ""]) : readPairs(content)
+    const pairs =
+        Array.isArray(content.left) && !(solution && Array.isArray(content.pairs))
+            ? content.left.map((x) => [String(x), ""])
+            : readPairs(content)
+    const comparePairs = solution && Array.isArray(content.pairs) && content.pairs.length > 0
+    const short = kind === "TEXT_INPUT" || kind === "NUMBER_INPUT"
+    const compareShort = solution && short && String(content.answer ?? "").trim() !== ""
+    const answerLabel = t(solution === "tutor" ? "review.studentAnswer" : "review.yourAnswer")
     const translations = Array.isArray(content.right)
         ? content.right.map(String)
         : pairs
@@ -242,6 +346,7 @@ export function QuestionView({
                     kind={kind}
                     preview={preview}
                     readOnly={readOnly}
+                    solution={solution}
                     content={content}
                 />
             ) : (
@@ -250,11 +355,13 @@ export function QuestionView({
                 </p>
             )}
             {(single || kind === "SELECT_MANY") && (
-                <ul className={cn("grid auto-rows-fr gap-2", !preview && !readOnly && "sm:grid-cols-2")}>
+                <ul className={cn("grid grid-cols-1 gap-2", !preview && !readOnly && "sm:grid-cols-2")}>
                     {options.map((value, i) => {
                         const checked = readOnly
                             ? (answer?.selected?.includes(i) ?? answer?.labels?.includes(value))
                             : (preview ? selected : correct).includes(i)
+                        const showKey = solution && correct.length > 0
+                        const expected = showKey && correct.includes(i)
                         const Tag = preview ? "button" : "div"
                         return (
                             <li key={i}>
@@ -296,6 +403,8 @@ export function QuestionView({
                                                 <span className="text-[11px] font-semibold">
                                                     {picked.indexOf(i) + 1}
                                                 </span>
+                                            ) : single && readOnly ? (
+                                                <span className="size-1.5 rounded-full bg-primary-foreground" />
                                             ) : (
                                                 <Check className="size-3" strokeWidth={3} />
                                             )}
@@ -304,12 +413,25 @@ export function QuestionView({
                                         <Mark className="size-4 shrink-0 text-muted-foreground" />
                                     )}
                                     {value ? (
-                                        <MathText text={value} />
+                                        <span className="min-w-0 flex-1">
+                                            <MathText text={value} />
+                                        </span>
                                     ) : (
                                         <span className="text-muted-foreground">
                                             {t("practice.option")} {i + 1}
                                         </span>
                                     )}
+                                    {expected ? (
+                                        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-emerald-700 dark:text-emerald-400">
+                                            <span className="max-sm:sr-only">{t("practice.correct")}</span>
+                                            <CheckCircle2 className="size-4" />
+                                        </span>
+                                    ) : showKey && checked ? (
+                                        <X
+                                            className="size-4 shrink-0 text-destructive"
+                                            aria-label={t("review.mismatch")}
+                                        />
+                                    ) : null}
                                 </Tag>
                             </li>
                         )
@@ -331,10 +453,17 @@ export function QuestionView({
             {preview && kind === "NUMBER_INPUT" && (
                 <p className="text-xs text-muted-foreground">{t("exercise.decimal")}</p>
             )}
-            {kind === "ORDERING" && (
+            {solution && kind === "ORDERING" && (
+                <AnswerComparison
+                    type="order"
+                    label={answerLabel}
+                    rows={options.map((option, i) => [String(i + 1), answer?.order?.[i] ?? "", option])}
+                />
+            )}
+            {kind === "ORDERING" && !solution && (
                 <Order
                     key={options.length}
-                    options={readOnly ? (answer?.order ?? options) : options}
+                    options={readOnly ? (answer?.order ?? []) : options}
                     preview={preview}
                     answer={answer}
                     onAnswer={onAnswer}
@@ -346,7 +475,14 @@ export function QuestionView({
                     {t("attempt.keepOrder")}
                 </Button>
             )}
-            {kind === "MATCHING" && (
+            {comparePairs && kind === "MATCHING" && (
+                <AnswerComparison
+                    type="pairs"
+                    label={answerLabel}
+                    rows={pairs.map(([left, right], i) => [left, answer?.pairs?.[i]?.[1] ?? "", right])}
+                />
+            )}
+            {kind === "MATCHING" && !comparePairs && (
                 <Pairing
                     seed={seed}
                     pairs={pairs}
@@ -357,8 +493,16 @@ export function QuestionView({
                     readOnly={readOnly}
                 />
             )}
+            {compareShort && (
+                <AnswerComparison
+                    type="short"
+                    label={answerLabel}
+                    rows={[["", String(answer?.value ?? ""), String(content.answer)]]}
+                />
+            )}
             {readOnly &&
-                (kind === "TEXT_INPUT" || kind === "NUMBER_INPUT" || kind === "OPEN_ANSWER") &&
+                !compareShort &&
+                (short || kind === "OPEN_ANSWER") &&
                 String(answer?.value ?? "").trim() && (
                     <div className="whitespace-pre-wrap rounded-lg border border-primary/30 bg-accent px-3 py-2.5 text-accent-foreground">
                         {String(answer?.value)}
@@ -409,23 +553,27 @@ export function QuestionView({
                 </p>
             )}
             {kind === "RATING" && (
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex" onMouseLeave={() => setHover(0)}>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div
+                        className={cn("inline-flex items-center", !preview && "gap-1.5")}
+                        onMouseLeave={() => setHover(0)}
+                    >
                         {[1, 2, 3, 4, 5].map((n) => {
                             const star = (
                                 <Star
                                     className={cn(
-                                        "size-7",
+                                        preview ? "size-6" : "size-5",
                                         n <= (hover || rating)
-                                            ? "fill-amber-400 text-amber-500"
-                                            : "text-muted-foreground/50",
+                                            ? "fill-primary text-primary dark:fill-blue-400 dark:text-blue-400"
+                                            : "text-muted-foreground/45",
                                     )}
+                                    strokeWidth={1.75}
                                 />
                             )
                             return preview ? (
                                 <button
                                     type="button"
-                                    className="grid size-10 cursor-pointer place-items-center rounded-lg hover:bg-accent"
+                                    className="grid size-10 cursor-pointer place-items-center rounded-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                                     key={n}
                                     aria-label={n + " / 5"}
                                     aria-pressed={rating === n}
@@ -456,13 +604,15 @@ export function QuestionView({
                                     {star}
                                 </button>
                             ) : (
-                                <span key={n} className="p-1">
+                                <span key={n} className="inline-flex">
                                     {star}
                                 </span>
                             )
                         })}
                     </div>
-                    <span className="num text-sm text-muted-foreground">{hover || rating || "–"} / 5</span>
+                    <span className="num whitespace-nowrap text-sm font-medium text-muted-foreground">
+                        <span className="text-foreground">{hover || rating || "–"}</span> / 5
+                    </span>
                 </div>
             )}
         </div>
